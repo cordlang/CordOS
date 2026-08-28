@@ -14,13 +14,22 @@ static void power_wait_ms(u32 ms)
 
 u32 power_battery_percent(void)
 {
-    /* No ACPI battery yet; a hosted VM is treated as full. */
-    return 100u;
+    return 0;
+}
+
+bool power_has_battery(void)
+{
+    return false;
 }
 
 bool power_on_ac(void)
 {
     return true;
+}
+
+void machine_sleep(void)
+{
+    serial_write("power: sleep (no ACPI wake vector; UI locks)\n");
 }
 
 void machine_power_off(void)

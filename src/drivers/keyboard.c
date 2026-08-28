@@ -170,6 +170,15 @@ static void keyboard_irq(struct interrupt_frame *frame)
         lctrl_pressed = false;
         return;
     }
+    /* Right Ctrl */
+    if (extended && scancode == 0x1D) {
+        lctrl_pressed = true;
+        return;
+    }
+    if (extended && scancode == 0x9D) {
+        lctrl_pressed = false;
+        return;
+    }
 
     if (scancode & 0x80) {
         return;
@@ -197,10 +206,36 @@ static void keyboard_irq(struct interrupt_frame *frame)
             kbd_push(KEY_HOME);
             return;
         }
+        if (scancode == 0x37) {
+            kbd_push(KEY_PRINTSCR);
+            return;
+        }
+        if (scancode == 0x30) {
+            kbd_push(KEY_VOL_UP);
+            return;
+        }
+        if (scancode == 0x2E) {
+            kbd_push(KEY_VOL_DOWN);
+            return;
+        }
+        if (scancode == 0x20) {
+            kbd_push(KEY_MUTE);
+            return;
+        }
     }
 
     if (scancode == 0x3B) {
         kbd_push(KEY_F1);
+        return;
+    }
+    /* F12 → captura (PrintScreen a veces se lo queda el host). */
+    if (scancode == 0x58) {
+        kbd_push(KEY_PRINTSCR);
+        return;
+    }
+    /* SysRq / PrintScreen sin prefijo E0. */
+    if (scancode == 0x54) {
+        kbd_push(KEY_PRINTSCR);
         return;
     }
 
@@ -220,6 +255,11 @@ static void keyboard_irq(struct interrupt_frame *frame)
     if (character != 0) {
         if (character == ' ' && (gui_pressed || lctrl_pressed)) {
             kbd_push(KEY_SPOTLIGHT);
+            return;
+        }
+        if ((character == 'l' || character == 'L') &&
+            (gui_pressed || lctrl_pressed)) {
+            kbd_push(KEY_LOCK);
             return;
         }
         codepoint = altgr_pressed
@@ -271,4 +311,14 @@ char keyboard_getchar(void)
     u32 codepoint = keyboard_get_codepoint();
 
     return codepoint <= 0x7Fu ? (char)codepoint : '?';
+}
+
+bool keyboard_ctrl_down(void)
+{
+    return lctrl_pressed;
+}
+
+bool keyboard_gui_down(void)
+{
+    return gui_pressed;
 }

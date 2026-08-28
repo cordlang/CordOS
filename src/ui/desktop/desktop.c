@@ -14,6 +14,11 @@ i32 s_dx;
 i32 s_dy;
 u32 s_hover;
 bool s_logout;
+bool s_lock;
+char s_lock_pass[32];
+u32 s_lock_len;
+bool s_lock_bad;
+i32 s_file_drag;
 char s_clock[8];
 char s_date[12];
 u32 s_last_min = 0xFFFFFFFFu;
@@ -62,6 +67,11 @@ void desktop_run(void)
     s_drag = -1;
     s_hover = HIT_NONE;
     s_logout = false;
+    s_lock = false;
+    s_lock_len = 0;
+    s_lock_pass[0] = '\0';
+    s_lock_bad = false;
+    s_file_drag = -1;
     s_last_min = 0xFFFFFFFFu;
     s_last_day = 0xFFu;
     s_last_month = 0xFFu;
@@ -107,6 +117,63 @@ void desktop_run(void)
             return;
         }
 
+        if (usb_msc_poll()) {
+            static bool usb_was;
+
+            files_reload();
+            camera_reset();
+            if (usb_msc_present() && !usb_was) {
+                notify_show(i18n(MSG_TOAST_USB), 2400u);
+            }
+            usb_was = usb_msc_present();
+            dirty = true;
+        }
+        {
+            u32 wi;
+            bool cam_open = false;
+            static u32 last_cam;
+            static u32 last_disc;
+            u32 now = time_uptime_ms();
+
+            for (wi = 0; wi < MAX_WIN; ++wi) {
+                if (s_win[wi].used && s_win[wi].kind == WIN_CAMERA) {
+                    cam_open = true;
+                    break;
+                }
+            }
+            if (!camera_present()) {
+                if ((now - last_disc) > 400u) {
+                    last_disc = now;
+                    camera_poll();
+                    if (camera_present()) {
+                        dirty = true;
+                    }
+                }
+            } else if (cam_open && (now - last_cam) > 80u) {
+                last_cam = now;
+                camera_poll();
+                dirty = true;
+            }
+        }
+        if (notify_changed()) {
+            dirty = true;
+        }
+
+        if (s_lock) {
+            if (keyboard_has_char()) {
+                handle_key(keyboard_get_codepoint());
+                dirty = true;
+            }
+            if (dirty) {
+                desktop_redraw();
+                dirty = false;
+            }
+            if (!dirty) {
+                __asm__ volatile("hlt");
+            }
+            continue;
+        }
+
         if (keyboard_has_char()) {
             handle_key(keyboard_get_codepoint());
             dirty = true;
@@ -149,7 +216,12 @@ void desktop_run(void)
                 handle_right_click(hit);
                 dirty = true;
             } else if (ev.kind == MOUSE_EV_UP && ev.button == MOUSE_LEFT) {
+                if (s_file_drag >= 0) {
+                    handle_drop();
+                    dirty = true;
+                }
                 s_drag = -1;
+                s_file_drag = -1;
             }
         } else if (clock_changed()) {
             dirty = true;

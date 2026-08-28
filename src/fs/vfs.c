@@ -8,11 +8,13 @@
 #include "serial.h"
 #include "string.h"
 #include "task.h"
+#include "usb_msc.h"
 #include "vga.h"
 
 #define VFS_MAX_FD   8
 #define VFS_SRC_RAM  0
 #define VFS_SRC_DISK 1
+#define VFS_SRC_USB  2
 /* ABI console: fd 0 keyboard, fd 1 VGA. vfs_open allocates from 2. */
 
 struct vfs_file {
@@ -192,6 +194,9 @@ int vfs_open(const char *path)
         src = VFS_SRC_DISK;
     } else if (nosfs_lookup(name, &off, &size) == 0) {
         src = VFS_SRC_RAM;
+    } else if (usb_msc_lookup(name, &size) == 0) {
+        src = VFS_SRC_USB;
+        off = 0;
     } else {
         return -1;
     }
@@ -279,6 +284,14 @@ ssize_t vfs_read(int fd, void *buf, size_t len)
         f->pos += (u32)got;
         return (ssize_t)got;
     }
+    if (f->src == VFS_SRC_USB) {
+        got = usb_msc_read(f->name, f->pos, buf, n);
+        if (got < 0) {
+            return -1;
+        }
+        f->pos += (u32)got;
+        return (ssize_t)got;
+    }
 
     src = nosfs_data() + f->data_off + f->pos;
     dst = (u8 *)buf;
@@ -298,6 +311,9 @@ ssize_t vfs_write(int fd, const void *buf, size_t len)
 
     f = &s_fds[fd];
     if (!f->used || !vfs_owned(f)) {
+        return -1;
+    }
+    if (f->src != VFS_SRC_DISK) {
         return -1;
     }
     if (!s_disk) {
@@ -422,6 +438,10 @@ int vfs_list(const char *path,
         n += r;
     }
     r = nosfs_list(ram_list_cb, &ctx);
+    if (r >= 0) {
+        n += r;
+    }
+    r = usb_msc_list(ram_list_cb, &ctx);
     if (r >= 0) {
         n += r;
     }

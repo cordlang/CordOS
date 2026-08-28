@@ -165,9 +165,10 @@ u32 hit_test(i32 px, i32 py)
             u32 lang_y;
             u32 wp_y;
             u32 ic_y;
+            u32 vol_y;
             u32 s;
 
-            settings_layout(w, &lang_y, &wp_y, &ic_y);
+            settings_layout(w, &lang_y, &wp_y, &ic_y, &vol_y);
             {
                 u32 li;
                 u32 n = i18n_lang_count();
@@ -200,6 +201,18 @@ u32 hit_test(i32 px, i32 py)
                     return HIT_IC_0 + s;
                 }
             }
+            if (in_rect(px, py, wx + 24, (i32)vol_y, 280, 22)) {
+                return HIT_VOL;
+            }
+            if (in_rect(px, py, wx + 320, (i32)vol_y - 8, 100, 36)) {
+                return HIT_VOL_TEST;
+            }
+        }
+        if (w->kind == WIN_CAMERA) {
+            i32 by = wy + (i32)w->h - 56;
+            if (in_rect(px, py, wx + 24, by, 160, 40)) {
+                return HIT_CAM_SHOT;
+            }
         }
         if (w->kind == WIN_ACTIVITY) {
             u32 lx;
@@ -229,6 +242,9 @@ u32 hit_test(i32 px, i32 py)
             }
             if (in_rect(px, py, wx + 180, by, 140, 40)) {
                 return HIT_POWER_NO;
+            }
+            if (in_rect(px, py, wx + 24, by + 52, 140, 40)) {
+                return HIT_POWER_SLEEP;
             }
         }
         return HIT_BODY + id;
@@ -291,7 +307,7 @@ enum cursor_kind desktop_cursor_kind(u32 hit)
     if (hit >= HIT_TASK && hit < HIT_TASK + MAX_WIN) {
         return CURSOR_KIND_POINTER;
     }
-    if (hit >= HIT_DOCK && hit < HIT_DOCK + ICON_COUNT) {
+    if (hit >= HIT_DOCK && hit < HIT_DOCK + (DOCK_APPS - 1u)) {
         return CURSOR_KIND_POINTER;
     }
     if (hit >= HIT_CTX && hit < HIT_CTX + CTX_COUNT) {
@@ -310,6 +326,8 @@ enum cursor_kind desktop_cursor_kind(u32 hit)
     if ((hit >= HIT_LANG && hit < HIT_LANG + HIT_LANG_MAX) ||
         hit == HIT_POWER_OK || hit == HIT_POWER_NO ||
         hit == HIT_WP_0 || hit == HIT_WP_1 ||
+        hit == HIT_VOL || hit == HIT_VOL_TEST || hit == HIT_CAM_SHOT ||
+        hit == HIT_POWER_SLEEP ||
         (hit >= HIT_IC_0 && hit < HIT_IC_0 + ICON_STYLE_COUNT) ||
         (hit >= HIT_ACT && hit < HIT_ACT + ACT_N)) {
         return CURSOR_KIND_POINTER;
@@ -426,6 +444,7 @@ void handle_click(u32 hit, bool dbl)
         i32 top = z_top();
         if (top >= 0 && s_win[top].kind == WIN_FILES) {
             files_preview(&s_win[top], hit - HIT_FILE);
+            s_file_drag = (i32)(hit - HIT_FILE);
         }
         return;
     }
@@ -449,6 +468,47 @@ void handle_click(u32 hit, bool dbl)
     }
     if (hit >= HIT_IC_0 && hit < HIT_IC_0 + ICON_STYLE_COUNT) {
         icon_set_style(hit - HIT_IC_0);
+        return;
+    }
+    if (hit == HIT_VOL) {
+        i32 top = z_top();
+        u32 vol_y = 0;
+        u32 dummy = 0;
+
+        if (top >= 0 && s_win[top].kind == WIN_SETTINGS) {
+            i32 rel;
+            u32 pct;
+
+            settings_layout(&s_win[top], &dummy, &dummy, &dummy, &vol_y);
+            rel = mouse_x() - s_win[top].x - 24;
+            if (rel < 0) {
+                rel = 0;
+            }
+            if (rel > 280) {
+                rel = 280;
+            }
+            pct = ((u32)rel * 100u) / 280u;
+            audio_set_volume(pct);
+            audio_set_mute(pct == 0u);
+        }
+        return;
+    }
+    if (hit == HIT_VOL_TEST) {
+        audio_beep();
+        return;
+    }
+    if (hit == HIT_CAM_SHOT) {
+        if (camera_live() && camera_save_bmp() == 0) {
+            notify_show(i18n(MSG_TOAST_SHOT), 2200u);
+            files_reload();
+        } else {
+            notify_show(i18n(MSG_TOAST_CAM_FAIL), 2200u);
+        }
+        return;
+    }
+    if (hit == HIT_POWER_SLEEP) {
+        machine_sleep();
+        desktop_lock();
         return;
     }
     if (hit == HIT_POWER_OK) {
@@ -492,10 +552,153 @@ void handle_right_click(u32 hit)
     s_ctx = false;
 }
 
+void handle_drop(void)
+{
+    u32 hit;
+    i32 top;
+
+    if (s_file_drag < 0 || (u32)s_file_drag >= s_files.count) {
+        return;
+    }
+    clipboard_set_text(s_files.names[s_file_drag]);
+    hit = hit_test(mouse_x(), mouse_y());
+    top = z_top();
+    if (hit >= HIT_BODY && hit < HIT_BODY + MAX_WIN) {
+        u32 id = hit - HIT_BODY;
+        if (s_win[id].used && s_win[id].kind == WIN_TERM) {
+            u32 n = 0;
+            const char *src = s_files.names[s_file_drag];
+
+            z_raise(id);
+            while (src[n] != '\0' && s_win[id].term_len + 1u < TERM_COLS) {
+                s_win[id].term_input[s_win[id].term_len++] = src[n++];
+            }
+            s_win[id].term_input[s_win[id].term_len] = '\0';
+            notify_show(i18n(MSG_TOAST_PASTE), 1600u);
+            return;
+        }
+    }
+    (void)top;
+    notify_show(i18n(MSG_TOAST_COPY), 1600u);
+}
+
+void desktop_lock(void)
+{
+    s_lock = true;
+    s_lock_len = 0;
+    s_lock_pass[0] = '\0';
+    s_lock_bad = false;
+    s_menu = false;
+    s_ctx = false;
+    s_spot = false;
+    s_drag = -1;
+    s_file_drag = -1;
+    while (keyboard_has_char()) {
+        (void)keyboard_get_codepoint();
+    }
+}
+
+static void lock_submit(void)
+{
+    if (userdb_count() > 0u) {
+        if (userdb_auth_current(s_lock_pass) != 0) {
+            s_lock = false;
+            s_lock_bad = false;
+        } else {
+            s_lock_bad = true;
+        }
+    } else if (streq(s_lock_pass, "admin")) {
+        s_lock = false;
+        s_lock_bad = false;
+    } else {
+        s_lock_bad = true;
+    }
+    s_lock_len = 0;
+    s_lock_pass[0] = '\0';
+}
+
 void handle_key(u32 key)
 {
     i32 top = z_top();
     struct window *w;
+
+    if (s_lock) {
+        if (key == 27u) {
+            return;
+        }
+        if (key == '\n' || key == '\r') {
+            lock_submit();
+            return;
+        }
+        if (key == '\b' || key == 127u) {
+            if (s_lock_len > 0u) {
+                s_lock_len--;
+                s_lock_pass[s_lock_len] = '\0';
+            }
+            return;
+        }
+        if (key < 32u || key_is_special(key) || key > 0x7Fu) {
+            return;
+        }
+        if (s_lock_len + 1u < 32u) {
+            s_lock_pass[s_lock_len++] = (char)key;
+            s_lock_pass[s_lock_len] = '\0';
+        }
+        return;
+    }
+    if (key == KEY_LOCK) {
+        desktop_lock();
+        return;
+    }
+    if (key == KEY_PRINTSCR) {
+        int rc = screenshot_capture();
+        notify_show(rc > 0 ? i18n(MSG_TOAST_SHOT) : i18n(MSG_TOAST_SHOT_RAM),
+                    2200u);
+        files_reload();
+        return;
+    }
+    if (key == KEY_VOL_UP) {
+        u32 v = audio_volume();
+        audio_set_mute(false);
+        audio_set_volume(v > 90u ? 100u : v + 10u);
+        audio_beep();
+        return;
+    }
+    if (key == KEY_VOL_DOWN) {
+        u32 v = audio_volume();
+        audio_set_volume(v < 10u ? 0u : v - 10u);
+        if (audio_volume() == 0u) {
+            audio_set_mute(true);
+        }
+        return;
+    }
+    if (key == KEY_MUTE) {
+        audio_set_mute(!audio_muted());
+        return;
+    }
+    if (keyboard_ctrl_down() && (key == 'c' || key == 'C')) {
+        if (top >= 0 && s_win[top].kind == WIN_FILES &&
+            s_win[top].file_sel < s_files.count) {
+            clipboard_set_text(s_files.names[s_win[top].file_sel]);
+        } else if (top >= 0 && s_win[top].kind == WIN_TERM) {
+            clipboard_set_text(s_win[top].term_input);
+        }
+        notify_show(i18n(MSG_TOAST_COPY), 1600u);
+        return;
+    }
+    if (keyboard_ctrl_down() && (key == 'v' || key == 'V')) {
+        if (top >= 0 && s_win[top].kind == WIN_TERM && clipboard_has_text()) {
+            const char *src = clipboard_text();
+            u32 n = 0;
+
+            while (src[n] != '\0' && s_win[top].term_len + 1u < TERM_COLS) {
+                s_win[top].term_input[s_win[top].term_len++] = src[n++];
+            }
+            s_win[top].term_input[s_win[top].term_len] = '\0';
+            notify_show(i18n(MSG_TOAST_PASTE), 1600u);
+        }
+        return;
+    }
 
     if (key == KEY_SPOTLIGHT) {
         if (s_spot) {

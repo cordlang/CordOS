@@ -362,6 +362,12 @@ Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--usb", "on")
 Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--usbehci", "on")
 Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--usb-ohci", "on")
 Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--usb-ehci", "on")
+# ICH AC97 so Ajustes → Probar uses the guest codec, not only the PC speaker.
+Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--audiocontroller", "ac97")
+Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--audio-controller", "ac97")
+Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--audio", "dsound")
+Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--audio-driver", "dsound")
+Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--audio-enabled", "on")
 Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--uart2", "0x2F8", "3")
 
 $wlanHelper = Join-Path $PSScriptRoot "tools\wlan_host.ps1"

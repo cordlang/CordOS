@@ -59,8 +59,12 @@ void clock_refresh(void)
 
 static enum ui_icon battery_icon(void)
 {
-    u32 pct = power_battery_percent();
+    u32 pct;
 
+    if (!power_has_battery()) {
+        return UI_ICON_BAT_CHARGE;
+    }
+    pct = power_battery_percent();
     if (power_on_ac() && pct < 95u) {
         return UI_ICON_BAT_CHARGE;
     }
@@ -187,11 +191,11 @@ static void draw_desktop_icons(void)
 {
     const enum msg_id labels[ICON_COUNT] = {
         MSG_HOME_FILES, MSG_HOME_TERMINAL, MSG_HOME_SETTINGS, MSG_HOME_ABOUT,
-        MSG_HOME_ACTIVITY
+        MSG_HOME_ACTIVITY, MSG_HOME_CAMERA
     };
     const enum ui_icon icons[ICON_COUNT] = {
         UI_ICON_FILES, UI_ICON_TERM, UI_ICON_SETTINGS, UI_ICON_ABOUT,
-        UI_ICON_ACTIVITY
+        UI_ICON_ACTIVITY, UI_ICON_CAMERA
     };
     u32 i;
 
@@ -251,10 +255,11 @@ void draw_dock(void)
 {
     const enum ui_icon apps[DOCK_APPS] = {
         UI_ICON_LAUNCHER, UI_ICON_FILES, UI_ICON_TERM,
-        UI_ICON_SETTINGS, UI_ICON_ABOUT, UI_ICON_ACTIVITY
+        UI_ICON_SETTINGS, UI_ICON_ABOUT, UI_ICON_ACTIVITY, UI_ICON_CAMERA
     };
     const enum win_kind kinds[DOCK_APPS] = {
-        WIN_FILES, WIN_FILES, WIN_TERM, WIN_SETTINGS, WIN_ABOUT, WIN_ACTIVITY
+        WIN_FILES, WIN_FILES, WIN_TERM, WIN_SETTINGS, WIN_ABOUT, WIN_ACTIVITY,
+        WIN_CAMERA
     };
     u32 dx;
     u32 dy;
@@ -304,11 +309,13 @@ void draw_menu(void)
 {
     const enum msg_id labels[MENU_COUNT] = {
         MSG_HOME_FILES, MSG_HOME_TERMINAL, MSG_HOME_SETTINGS,
-        MSG_HOME_ABOUT, MSG_HOME_ACTIVITY, MSG_HOME_LOGOUT, MSG_HOME_POWER
+        MSG_HOME_ABOUT, MSG_HOME_ACTIVITY, MSG_HOME_CAMERA, MSG_HOME_LOGOUT,
+        MSG_HOME_POWER
     };
     const enum ui_icon icons[MENU_COUNT] = {
         UI_ICON_FILES, UI_ICON_TERM, UI_ICON_SETTINGS,
-        UI_ICON_ABOUT, UI_ICON_ACTIVITY, UI_ICON_LOGOUT, UI_ICON_POWER
+        UI_ICON_ABOUT, UI_ICON_ACTIVITY, UI_ICON_CAMERA, UI_ICON_LOGOUT,
+        UI_ICON_POWER
     };
     u32 mx;
     u32 my;
@@ -417,6 +424,21 @@ void desktop_redraw(void)
     if (s_spot) {
         fb_overlay(0, 0, 0, 110u);
         draw_spot();
+    }
+    notify_draw();
+    if (s_lock) {
+        u32 sw = fb_width();
+        u32 sh = fb_height();
+        u32 bx = sw > 420u ? (sw - 420u) / 2u : 16u;
+        u32 by = sh > 220u ? (sh - 220u) / 2u : 40u;
+
+        fb_overlay(0, 0, 0, 160u);
+        draw_surface(bx, by, 420u, 200u, THEME_RAD_WIN, true);
+        draw_text(bx + 24u, by + 24u, i18n(MSG_LOCK_TITLE), THEME_FG, 2);
+        draw_field(bx + 24u, by + 88u, 370u, 40u, s_lock_pass, true, true);
+        draw_text(bx + 24u, by + 140u,
+                  s_lock_bad ? i18n(MSG_LOGIN_BAD) : i18n(MSG_LOCK_HINT),
+                  s_lock_bad ? THEME_DANGER : THEME_FG_DIM, 1);
     }
     if (s_spot_need_xfade && s_spot_fade_from != NULL) {
         s_spot_need_xfade = false;

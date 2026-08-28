@@ -12,6 +12,11 @@
 #define KEY_HOME  0x110020u
 #define KEY_END   0x110021u
 #define KEY_SPOTLIGHT 0x110030u
+#define KEY_PRINTSCR  0x110031u
+#define KEY_VOL_UP    0x110032u
+#define KEY_VOL_DOWN  0x110033u
+#define KEY_MUTE      0x110034u
+#define KEY_LOCK      0x110035u
 
 static inline bool key_is_special(u32 code)
 {

@@ -64,6 +64,7 @@ void fb_compose_copy_rect(u32 x, u32 y, u32 w, u32 h);
 bool fb_present_sprite_rect(u32 rx, u32 ry, u32 rw, u32 rh,
                             const u8 *rgba, u32 sw, u32 sh, i32 sx, i32 sy);
 void fb_copy_front(u8 *dst);
+bool fb_visible_pixel(u32 x, u32 y, u8 *r, u8 *g, u8 *b);
 void fb_blend_to_front(const u8 *from, u8 amount);
 u8 *fb_layer_alloc(void);
 void fb_layer_capture(u8 *layer);

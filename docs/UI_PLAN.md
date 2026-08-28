@@ -428,9 +428,9 @@ y no adelantan a preempt en VBox ni a Terminal ring 3.
 | Heap | OK | toolkit |
 | Procesos/user | Parcial (`spawn`; un image window) | Terminal dock ring 3 — ROADMAP Fase 15 |
 | Mouse | OK (PS/2) | HID USB es ROADMAP Fase 21 |
-| Audio | No | ROADMAP Fase 22 |
-| Cámara | No | ROADMAP Fase 23 (UVC; no videollamada) |
-| Portapapeles / captura | No | ROADMAP Fase 20 |
+| Audio | AC97 + PC speaker (Ajustes) | ROADMAP Fase 22; HDA no reproduce |
+| Cámara | App + UVC EHCI | ROADMAP Fase 23; sin sensor = mensaje honesto |
+| Portapapeles / captura | Buffer de sesión + PrintScreen | ROADMAP Fase 20, hecha en el compositor |
 | Persistencia disco | OK (AHCI/IDE + NosFS) | settings permanentes ya pueden vivir ahí |
 
 ---

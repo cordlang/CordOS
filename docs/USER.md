@@ -118,8 +118,13 @@ make run
 Equivalente:
 
 ```bash
-qemu-system-x86_64 -cdrom dist/cordos.iso
+qemu-system-x86_64 -m 256 -cdrom dist/cordos.iso -vga std -boot order=d \
+  -device AC97 -device usb-ehci,id=ehci \
+  -drive if=none,id=stick,format=raw,file=out/usb.img \
+  -device usb-storage,drive=stick,bus=ehci.0
 ```
+
+`make run` hace eso (y genera `out/usb.img`, un FAT16 de prueba con `hello.txt`).
 
 Deberías ver el selector de idioma (si aplica), el **splash**, el **login** y el **escritorio**.
 
@@ -136,12 +141,23 @@ Con GRUB `gfxpayload=1920x1080x32` hay framebuffer Full HD. Si el visor no puede
 | Terminal (ventana) | `help` `ls` `cat` `exit`; Esc cierra |
 | Shell emergencia | F1; `exit` vuelve al escritorio |
 
+Atajos del escritorio (compositor, ring 0):
+
+| Tecla | Qué hace |
+|---|---|
+| Ctrl+C / Ctrl+V | Copiar / pegar texto (Terminal y nombre en Archivos) |
+| PrintScreen o F12 | Captura → `shot.bmp` (disco NosFS o RAM) |
+| Win+L o Ctrl+L | Bloquear. Desbloquea con la clave de la sesión |
+| Teclas de volumen | Suben / bajan / mute (Ajustes también tiene slider + Probar) |
+
+Cámara es una app del dock. Sin webcam USB UVC el mensaje lo dice; Capturar no finge un sensor. Un pendrive FAT en un puerto EHCI aparece en Archivos. Audio: VirtualBox con controlador **ICH AC97**; si el guest es HDA, Probar usa el PC speaker.
+
 Credenciales de desarrollo:
 
 - Usuario: `admin`
 - Contraseña: `admin`
 
-El escritorio ofrece: Archivos, Terminal, Ajustes, Acerca de, Cerrar sesión, Apagar.
+El escritorio ofrece: Archivos, Terminal, Ajustes, Acerca de, Actividad, Cámara, Cerrar sesión, Apagar.
 
 ### Idioma (ES / EN)
 

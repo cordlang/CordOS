@@ -41,8 +41,8 @@ No es un fork. No reutiliza drivers ni syscalls de otro sistema. Lo que corre en
 | Superficie | Qué ves |
 |---|---|
 | **Sesión** | Idioma → splash → login → escritorio |
-| **Escritorio** | Dock, ventanas, menús, Spotlight (`Win`/`Ctrl` + `Space`) |
-| **Apps** | Archivos, Terminal, Ajustes, Acerca de |
+| **Apps** | Archivos, Terminal, Ajustes, Acerca de, Actividad, Cámara |
+| **Escritorio** | Dock, Spotlight, portapapeles, PrintScreen, lock (Win+L / Ctrl+L) |
 | **Kernel** | PMM, VMM, heap, tareas, syscalls, VFS / NosFS |
 | **Disco** | Persistencia en AHCI / IDE (no es un truco de VirtualBox) |
 | **Idioma** | Español e inglés en UI y shell |

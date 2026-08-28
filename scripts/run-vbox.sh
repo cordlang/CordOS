@@ -177,6 +177,9 @@ else
         --type hdd --medium "$MEDIUM"
 fi
 
+VBoxManage modifyvm "$VM_NAME" --audiocontroller ac97 >/dev/null 2>&1 || true
+VBoxManage modifyvm "$VM_NAME" --audio-controller ac97 >/dev/null 2>&1 || true
+
 echo "Arrancando VirtualBox..."
 VBoxManage startvm "$VM_NAME" --type gui
 echo "Login: admin / admin  |  invitado ${GW}x${GH} 1:1"

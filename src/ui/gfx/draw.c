@@ -990,6 +990,18 @@ void draw_icon_styled(u32 x, u32 y, u32 size, enum ui_icon icon, struct rgb colo
         draw_activity_glyph(x, y, size, color);
         return;
     }
+    if (icon == UI_ICON_CAMERA) {
+        u32 rw = size > 6u ? size - 6u : size;
+        u32 rh = size > 10u ? size * 6u / 10u : size;
+        u32 rx = x + 2u;
+        u32 ry = y + size / 5u;
+        u32 lens = size / 3u;
+
+        draw_round_fill(rx, ry, rw, rh, 4u, color, 255u);
+        draw_round_fill(x + size / 2u - lens / 2u, y + size / 2u - lens / 2u,
+                        lens, lens, lens / 2u, THEME_BG0, 255u);
+        return;
+    }
     if ((u32)icon >= ICON_PACK) {
         icon = UI_ICON_FILES;
     }

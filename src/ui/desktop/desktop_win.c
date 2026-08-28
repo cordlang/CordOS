@@ -85,6 +85,22 @@ void files_reload(void)
 {
     s_files.count = 0;
     (void)vfs_list("/", file_cb, &s_files);
+    if (screenshot_in_ram() && s_files.count < MAX_FILES) {
+        u32 i;
+        bool have = false;
+
+        for (i = 0; i < s_files.count; ++i) {
+            if (streq(s_files.names[i], SCREENSHOT_NAME)) {
+                have = true;
+                break;
+            }
+        }
+        if (!have) {
+            copy_n(s_files.names[s_files.count], 33, SCREENSHOT_NAME);
+            s_files.sizes[s_files.count] = screenshot_ram_size();
+            s_files.count++;
+        }
+    }
 }
 
 void files_preview(struct window *w, u32 index)
@@ -268,11 +284,14 @@ i32 win_open(enum win_kind kind)
     w->kind = kind;
     w->w = kind == WIN_POWER ? 440u : (kind == WIN_ACTIVITY ? 1040u : 760u);
     if (kind == WIN_POWER) {
-        w->h = 220u;
+        w->h = 280u;
     } else if (kind == WIN_SETTINGS) {
-        w->h = 620u;
+        w->h = 720u;
     } else if (kind == WIN_ACTIVITY) {
         w->h = 640u;
+    } else if (kind == WIN_CAMERA) {
+        w->h = 480u;
+        w->w = 640u;
     } else {
         w->h = 520u;
     }
@@ -321,14 +340,16 @@ void action_open(u32 item)
     } else if (item == 4) {
         (void)win_open(WIN_ACTIVITY);
     } else if (item == 5) {
-        s_logout = true;
+        (void)win_open(WIN_CAMERA);
     } else if (item == 6) {
+        s_logout = true;
+    } else if (item == 7) {
         (void)win_open(WIN_POWER);
     }
 }
 
 void settings_layout(const struct window *w, u32 *lang_y, u32 *wp_y,
-                            u32 *ic_y)
+                            u32 *ic_y, u32 *vol_y)
 {
     u32 py = (u32)w->y + TITLE_H + 16u + FONT_LINE * 2u;
     u32 n = i18n_lang_count();
@@ -342,6 +363,8 @@ void settings_layout(const struct window *w, u32 *lang_y, u32 *wp_y,
     *wp_y = py;
     py += WP_THUMB_H + 8u + FONT_LINE + 12u + FONT_LINE;
     *ic_y = py;
+    py += IC_THUMB + 8u + FONT_LINE + 20u;
+    *vol_y = py;
 }
 
 void settings_lang_btn(u32 bx, u32 lang_y, u32 i, u32 *x, u32 *y)
@@ -971,6 +994,7 @@ static void draw_win_body(struct window *w, u32 id)
         u32 lang_y;
         u32 wp_y;
         u32 ic_y;
+        u32 vol_y;
         u32 t1x;
         u32 s;
         u32 sel = wallpaper_desk_id();
@@ -979,7 +1003,7 @@ static void draw_win_body(struct window *w, u32 id)
             MSG_IC_LINEAR, MSG_IC_BOLD, MSG_IC_BROKEN, MSG_IC_BULK
         };
 
-        settings_layout(w, &lang_y, &wp_y, &ic_y);
+        settings_layout(w, &lang_y, &wp_y, &ic_y, &vol_y);
         draw_text(bx + 24, by + TITLE_H + 16u, i18n(MSG_SETTINGS_BODY), THEME_FG, 1);
         draw_text(bx + 24, by + TITLE_H + 16u + FONT_LINE, i18n(MSG_LANG_CLICK),
                   THEME_FG_DIM, 1);
@@ -1027,6 +1051,17 @@ static void draw_win_body(struct window *w, u32 id)
             draw_text(ix, ic_y + IC_THUMB + 8u, i18n(ic_names[s]),
                       ic_sel == s ? THEME_ACCENT : THEME_FG_DIM, 1);
         }
+        {
+            u32 fill = (audio_volume() * 280u) / 100u;
+            draw_text(bx + 24, vol_y - FONT_LINE, i18n(MSG_SETTINGS_SOUND),
+                      THEME_FG, 1);
+            draw_round_fill(bx + 24, vol_y, 280, 16, 8, THEME_FIELD, 255u);
+            if (fill > 0u) {
+                draw_round_fill(bx + 24, vol_y, fill, 16, 8, THEME_ACCENT, 255u);
+            }
+            draw_button(bx + 320, vol_y - 10u, 100, 36, i18n(MSG_SETTINGS_TEST),
+                        s_hover == HIT_VOL_TEST);
+        }
     } else if (w->kind == WIN_ACTIVITY) {
         draw_monitor(w);
     } else if (w->kind == WIN_ABOUT) {
@@ -1040,6 +1075,36 @@ static void draw_win_body(struct window *w, u32 id)
         draw_text_clip(bx + 24, py, max_x, i18n(MSG_ABOUT_BODY), THEME_FG, 1);
         py += FONT_LINE;
         draw_text_clip(bx + 24, py, max_x, i18n(MSG_HOME_HINT), THEME_FG_DIM, 1);
+    } else if (w->kind == WIN_CAMERA) {
+        u32 py = by + TITLE_H + 16u;
+        u32 pw = w->w > 80u ? w->w - 48u : w->w;
+        u32 ph = w->h > TITLE_H + 100u ? w->h - TITLE_H - 90u : 120u;
+
+        if (camera_live()) {
+            const u8 *rgb = camera_rgb();
+            u32 y;
+            u32 x;
+            for (y = 0; y < CAMERA_H && y < ph; ++y) {
+                for (x = 0; x < CAMERA_W && x < pw; ++x) {
+                    const u8 *p = rgb + (y * CAMERA_W + x) * 3u;
+                    fb_set_pixel(bx + 24u + x * 2u, py + y * 2u, p[0], p[1],
+                                 p[2]);
+                    fb_set_pixel(bx + 25u + x * 2u, py + y * 2u, p[0], p[1],
+                                 p[2]);
+                    fb_set_pixel(bx + 24u + x * 2u, py + 1u + y * 2u, p[0], p[1],
+                                 p[2]);
+                    fb_set_pixel(bx + 25u + x * 2u, py + 1u + y * 2u, p[0], p[1],
+                                 p[2]);
+                }
+            }
+        } else {
+            draw_text_clip(bx + 24, py, max_x,
+                           camera_present() ? i18n(MSG_CAM_WAIT)
+                                            : i18n(MSG_CAM_NONE),
+                           THEME_FG_DIM, 1);
+        }
+        draw_button(bx + 24, by + w->h - 56u, 160, 40, i18n(MSG_CAM_SHOT),
+                    s_hover == HIT_CAM_SHOT);
     } else if (w->kind == WIN_POWER) {
         u32 py = by + TITLE_H + 16u;
         draw_text(bx + 24, py, i18n(MSG_POWER_CONFIRM), THEME_FG, 1);
@@ -1048,6 +1113,8 @@ static void draw_win_body(struct window *w, u32 id)
                     s_hover == HIT_POWER_OK);
         draw_button(bx + 180, py, 140, 40, i18n(MSG_POWER_CANCEL),
                     s_hover == HIT_POWER_NO);
+        draw_button(bx + 24, py + 52u, 140, 40, i18n(MSG_POWER_SLEEP),
+                    s_hover == HIT_POWER_SLEEP);
     }
 }
 

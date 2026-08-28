@@ -22,7 +22,7 @@ PY := $(shell if [ -x /tmp/iconsvenv/bin/python ]; then echo /tmp/iconsvenv/bin/
 	elif [ -x /tmp/nv/bin/python ]; then echo /tmp/nv/bin/python; \
 	else echo python3; fi)
 
-.PHONY: all clean run run-vbox check check-host mbr disk run-bios run-persist userland
+.PHONY: all clean run run-vbox run-usb smoke-usb check check-host mbr disk run-bios run-persist userland
 
 ifeq ($(ARCH),i386)
 
@@ -237,6 +237,12 @@ KERNEL64_OBJS := \
 	out/smp.o \
 	out/fb.o \
 	out/gamma_lut.o \
+	out/clipboard.o \
+	out/notify.o \
+	out/screenshot.o \
+	out/audio.o \
+	out/usb_msc.o \
+	out/camera.o \
 	out/power.o \
 	out/ata.o \
 	out/blk.o \
@@ -335,6 +341,10 @@ out/virtio_net.o: src/drivers/virtio_net.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/ehci.o: src/drivers/usb/ehci.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
+out/usb_msc.o: src/drivers/usb/msc.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
+out/camera.o: src/drivers/usb/camera.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
 out/wlan.o: src/drivers/wifi/wlan.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/wlan_host.o: src/drivers/wifi/wlan_host.c $(PUB_HDRS) | build
@@ -354,6 +364,8 @@ out/fb.o: src/drivers/fb.c $(PUB_HDRS) | build
 out/gamma_lut.o: src/drivers/gamma_lut.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/power.o: src/drivers/power.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
+out/audio.o: src/drivers/audio.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/ata.o: src/drivers/ata.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
@@ -408,6 +420,12 @@ out/desktop_chrome.o: src/ui/desktop/desktop_chrome.c src/ui/desktop/desktop_pri
 out/desktop_spot.o: src/ui/desktop/desktop_spot.c src/ui/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/desktop_input.o: src/ui/desktop/desktop_input.c src/ui/desktop/desktop_priv.h $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
+out/clipboard.o: src/ui/clipboard.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
+out/notify.o: src/ui/notify.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
+out/screenshot.o: src/ui/screenshot.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/draw.o: src/ui/gfx/draw.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
@@ -508,8 +526,21 @@ dist/cordos.iso: out/cordos.iso | build
 	mkdir -p dist
 	cp out/cordos.iso dist/cordos.iso
 
-run: dist/cordos.iso
-	$(QEMU) -cdrom $< -vga std
+run: dist/cordos.iso out/usb.img
+	$(QEMU) -m 256 -cdrom dist/cordos.iso -vga std -boot order=d \
+		-device AC97 \
+		-device usb-ehci,id=ehci \
+		-drive if=none,id=stick,format=raw,file=out/usb.img \
+		-device usb-storage,drive=stick,bus=ehci.0
+
+out/usb.img: scripts/mkfat16.py | build
+	$(PY) scripts/mkfat16.py $@
+
+run-usb: run
+
+# Headless serial boot (scripts/grub-serial.cfg). Needs qemu + timeout + grub-mkrescue.
+smoke-usb: dist/cordos.iso out/usb.img out/cordos.bin | build
+	bash scripts/smoke-usb.sh
 
 # 16 MiB zeroed raw disk. NOSF is formatted at first mount (LBA 2048).
 out/persist.img: | build

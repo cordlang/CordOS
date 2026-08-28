@@ -40,6 +40,7 @@
 
 #define CMD_RS      (1u << 0)
 #define CMD_HCRESET (1u << 1)
+#define CMD_PSE     (1u << 4)
 #define CMD_ASE     (1u << 5)
 #define STS_HCHALTED (1u << 12)
 
@@ -56,6 +57,17 @@ static u32 n_dev;
 static struct usb_device devices[USB_MAX_DEV];
 
 static u8 dma_page[4096] __attribute__((aligned(4096)));
+static u32 frame_list[1024] __attribute__((aligned(4096)));
+static u8 iso_page[4096] __attribute__((aligned(4096)));
+static bool periodic_on;
+
+struct itd {
+    volatile u32 next;
+    volatile u32 trans[8];
+    volatile u32 buf[7];
+};
+
+static struct itd iso_itd __attribute__((aligned(32)));
 
 static void delay_ms(u32 ms)
 {
@@ -151,7 +163,8 @@ static bool qh_run(struct qh *qh, u32 n_qtd, u32 ms)
     qh->current = 0;
     memset((void *)qh->overlay, 0, sizeof(qh->overlay));
     qh->overlay[0] = dma_phys(qtd[0]);
-    w32(ASYNCLIST, dma_phys(qh_head));
+    /* ASYNCLISTADDR is programmed once in usb_ehci_init. Rewriting it
+     * while ASE=1 makes QEMU (and real HCs) complain and can drop qTDs. */
 
     start = time_uptime_ms();
     for (;;) {
@@ -212,6 +225,9 @@ int usb_ctrl(u8 addr, u8 reqtype, u8 req, u16 value, u16 index, void *data,
         }
     }
 
+    if (length > 2048u) {
+        return -1;
+    }
     memcpy(ctrl_buf, setup, 8);
     if (data != NULL && length > 0u && (reqtype & 0x80u) == 0u) {
         memcpy(ctrl_buf + 64, data, length);
@@ -254,12 +270,15 @@ int usb_bulk(u8 addr, u8 ep, bool in, void *data, u16 length)
     u16 maxpkt = 512;
     u32 i;
     u8 *bounce = ctrl_buf + 128;
+    struct usb_device *dev = NULL;
+    u32 dt;
 
     if (!ehci_ok || data == NULL) {
         return -1;
     }
     for (i = 0; i < n_dev; ++i) {
         if (devices[i].addr == addr) {
+            dev = &devices[i];
             maxpkt = devices[i].high_speed ? 512u : 64u;
             break;
         }
@@ -270,8 +289,12 @@ int usb_bulk(u8 addr, u8 ep, bool in, void *data, u16 length)
     if (!in) {
         memcpy(bounce, data, length);
     }
+    dt = 0;
+    if (dev != NULL) {
+        dt = in ? dev->dt_in : dev->dt_out;
+    }
 
-    qtd_fill(qtd[0], in ? 1u : 0u, bounce, length, 0);
+    qtd_fill(qtd[0], in ? 1u : 0u, bounce, length, dt);
 
     memset((void *)qh_xfer, 0, sizeof(*qh_xfer));
     qh_xfer->horiz = dma_phys(qh_head) | 0x2u;
@@ -284,6 +307,13 @@ int usb_bulk(u8 addr, u8 ep, bool in, void *data, u16 length)
         return -1;
     }
     qh_head->horiz = dma_phys(qh_head) | 0x2u;
+    if (dev != NULL) {
+        if (in) {
+            dev->dt_in ^= 1u;
+        } else {
+            dev->dt_out ^= 1u;
+        }
+    }
     if (in) {
         u32 left = (qtd[0]->token >> 16) & 0x7FFFu;
         u16 got = (u16)(length - (u16)left);
@@ -292,6 +322,146 @@ int usb_bulk(u8 addr, u8 ep, bool in, void *data, u16 length)
         return (int)got;
     }
     return (int)length;
+}
+
+#define ISO_QMAX 16u
+
+static u8 iso_q[ISO_QMAX][1024];
+static u16 iso_ql[ISO_QMAX];
+static u32 iso_qh;
+static u32 iso_qt;
+
+static void periodic_enable(void)
+{
+    u32 i;
+    u32 cmd;
+
+    if (periodic_on) {
+        return;
+    }
+    for (i = 0; i < 1024u; ++i) {
+        frame_list[i] = 1u; /* T=1: empty slot */
+    }
+    w32(PERIODIC, dma_phys(frame_list));
+    cmd = r32(USBCMD);
+    w32(USBCMD, cmd | CMD_PSE);
+    periodic_on = true;
+}
+
+static int iso_pop(void *data, u16 length)
+{
+    u32 n;
+
+    if (iso_qh == iso_qt) {
+        return -1;
+    }
+    n = iso_ql[iso_qt];
+    if (n > length) {
+        n = length;
+    }
+    memcpy(data, iso_q[iso_qt], n);
+    iso_qt = (iso_qt + 1u) % ISO_QMAX;
+    return (int)n;
+}
+
+static void iso_push(const u8 *src, u32 n)
+{
+    u32 nxt;
+
+    if (n == 0u || n > 1024u) {
+        return;
+    }
+    nxt = (iso_qh + 1u) % ISO_QMAX;
+    if (nxt == iso_qt) {
+        iso_qt = (iso_qt + 1u) % ISO_QMAX;
+    }
+    memcpy(iso_q[iso_qh], src, n);
+    iso_ql[iso_qh] = (u16)n;
+    iso_qh = nxt;
+}
+
+int usb_isoc_in(u8 addr, u8 ep, u16 maxpkt, void *data, u16 length)
+{
+    u32 start;
+    u32 s;
+    u32 slot;
+    u32 fr;
+    u32 phys;
+
+    if (!ehci_ok || data == NULL || length == 0u || ep == 0u) {
+        return -1;
+    }
+    if (iso_qh != iso_qt) {
+        return iso_pop(data, length);
+    }
+    if (maxpkt == 0u || maxpkt > 1024u) {
+        maxpkt = 1024u;
+    }
+    /* 8 microframes × 512 B = one 4 KiB page. */
+    slot = 512u;
+    if (maxpkt < slot) {
+        slot = maxpkt;
+    }
+
+    periodic_enable();
+    memset((void *)&iso_itd, 0, sizeof(iso_itd));
+    memset(iso_page, 0, 4096u);
+    phys = dma_phys(iso_page);
+    iso_itd.next = 1u;
+    /* Page 0: buffer + endpoint + device address. */
+    iso_itd.buf[0] = (phys & 0xFFFFF000u) | ((u32)ep << 8) | addr;
+    /* Page 1: IN (bit 11) + max packet size. */
+    iso_itd.buf[1] = (phys & 0xFFFFF000u) | (1u << 11) | (slot & 0x7FFu);
+    /* Page 2: Mult = 1 transaction per microframe. */
+    iso_itd.buf[2] = phys & 0xFFFFF000u;
+    for (s = 0; s < 8u; ++s) {
+        u32 off = s * slot;
+        u32 ioc = (s == 7u) ? (1u << 15) : 0u;
+
+        iso_itd.trans[s] = (1u << 31) | (slot << 16) | ioc | (off & 0xFFFu);
+    }
+    __asm__ volatile("" ::: "memory");
+    fr = (r32(FRINDEX) + 2u) & 0x3FFu;
+    frame_list[fr] = dma_phys(&iso_itd);
+
+    start = time_uptime_ms();
+    for (;;) {
+        bool active = false;
+
+        for (s = 0; s < 8u; ++s) {
+            if ((iso_itd.trans[s] & (1u << 31)) != 0u) {
+                active = true;
+            }
+        }
+        if (!active) {
+            break;
+        }
+        if ((time_uptime_ms() - start) > 4u) {
+            break;
+        }
+        __asm__ volatile("pause");
+    }
+    frame_list[fr] = 1u;
+    __asm__ volatile("" ::: "memory");
+
+    for (s = 0; s < 8u; ++s) {
+        u32 tr = iso_itd.trans[s];
+        u32 remain;
+        u32 n;
+
+        if ((tr & (1u << 31)) != 0u) {
+            continue;
+        }
+        remain = (tr >> 16) & 0xFFFu;
+        if (remain > slot) {
+            continue;
+        }
+        n = slot - remain;
+        if (n > 0u) {
+            iso_push(iso_page + s * slot, n);
+        }
+    }
+    return iso_pop(data, length);
 }
 
 static bool map_bar(u64 phys, u32 size)
@@ -338,10 +508,14 @@ static bool port_reset(u32 port)
 static bool parse_config(const u8 *cfg, u16 len, struct usb_device *dev)
 {
     u16 off = 0;
-    bool want = false;
+    u8 cur_class = 0;
+    u8 cur_sub = 0;
+    u8 cur_iface = 0;
+    u8 cur_alt = 0;
 
     dev->ep_in = 0;
     dev->ep_out = 0;
+    dev->ep_iso_in = 0;
     while (off + 2u <= len) {
         u8 dlen = cfg[off];
         u8 dtype;
@@ -354,29 +528,65 @@ static bool parse_config(const u8 *cfg, u16 len, struct usb_device *dev)
         }
         dtype = cfg[off + 1u];
         if (dtype == 4u && dlen >= 9u) {
-            /* interface: wireless 0xE0 or vendor 0xFF */
-            want = (cfg[off + 5u] == 0xE0u || cfg[off + 5u] == 0xFFu);
-        } else if (dtype == 5u && dlen >= 7u && want) {
+            cur_iface = cfg[off + 2u];
+            cur_alt = cfg[off + 3u];
+            cur_class = cfg[off + 5u];
+            cur_sub = cfg[off + 6u];
+            if (cur_class == USB_CLASS_MSC || cur_class == USB_CLASS_VIDEO ||
+                cur_class == 0xE0u || cur_class == 0xFFu ||
+                cur_class == USB_CLASS_HID) {
+                if (dev->iface_class == 0u || cur_class == USB_CLASS_MSC ||
+                    cur_class == USB_CLASS_VIDEO) {
+                    dev->iface_class = cur_class;
+                    dev->iface_sub = cur_sub;
+                    dev->iface_proto = cfg[off + 7u];
+                }
+                if (cur_class == USB_CLASS_VIDEO && cur_sub == 2u) {
+                    dev->vs_iface = cur_iface;
+                    if (cur_alt != 0u) {
+                        dev->vs_alt = cur_alt;
+                    }
+                }
+            }
+        } else if (dtype == 5u && dlen >= 7u) {
             u8 addr = cfg[off + 2u];
             u8 attr = cfg[off + 3u];
+            u16 mps = (u16)cfg[off + 4u] | ((u16)cfg[off + 5u] << 8);
 
-            if ((attr & 0x03u) == 0x02u) {
+            if ((attr & 0x03u) == 0x02u &&
+                (cur_class == USB_CLASS_MSC || cur_class == 0xE0u ||
+                 cur_class == 0xFFu || cur_class == USB_CLASS_HID ||
+                 (dev->ep_in == 0u && dev->ep_out == 0u))) {
                 if ((addr & 0x80u) != 0u) {
                     dev->ep_in = (u8)(addr & 0x0Fu);
                 } else {
                     dev->ep_out = (u8)(addr & 0x0Fu);
                 }
             }
+            if ((attr & 0x03u) == 0x01u && cur_class == USB_CLASS_VIDEO &&
+                (addr & 0x80u) != 0u && cur_alt != 0u) {
+                u16 pkt = mps & 0x7FFu;
+
+                if (pkt > 1024u) {
+                    pkt = 1024u;
+                }
+                if (pkt >= dev->iso_maxpkt) {
+                    dev->ep_iso_in = (u8)(addr & 0x0Fu);
+                    dev->iso_maxpkt = pkt;
+                    dev->vs_iface = cur_iface;
+                    dev->vs_alt = cur_alt;
+                }
+            }
         }
         off = (u16)(off + dlen);
     }
-    return dev->ep_in != 0u;
+    return dev->ep_in != 0u || dev->ep_iso_in != 0u;
 }
 
 static void enum_device(u32 port)
 {
     u8 desc[18];
-    u8 cfg[64];
+    static u8 cfg[2048];
     u8 addr;
     struct usb_device *dev;
 
@@ -407,8 +617,8 @@ static void enum_device(u32 port)
         u16 total = (u16)cfg[2] | ((u16)cfg[3] << 8);
         u8 cfgval = cfg[5];
 
-        if (total > 64u) {
-            total = 64u;
+        if (total > 2048u) {
+            total = 2048u;
         }
         if (total > 9u) {
             (void)usb_ctrl(addr, 0x80u, 6u, 0x0200u, 0, cfg, total);
@@ -448,6 +658,9 @@ bool usb_ehci_init(void)
     n_dev = 0;
     n_ports = 0;
     op = NULL;
+    periodic_on = false;
+    iso_qh = 0;
+    iso_qt = 0;
 
     if (!pci_find_class(PCI_CLASS_SERIAL, PCI_SUBCLASS_USB, PCI_PROG_EHCI,
                         &dev)) {
@@ -527,6 +740,46 @@ bool usb_ehci_init(void)
     serial_putc('\n');
 
     delay_ms(20u);
+    for (i = 0; i < n_ports; ++i) {
+        if (port_reset(i)) {
+            enum_device(i);
+        }
+    }
+    return true;
+}
+
+bool usb_ehci_poll(void)
+{
+    u32 i;
+    u32 mask = 0;
+    static u32 last_ccs = 0xFFFFFFFFu;
+
+    if (!ehci_ok || op == NULL) {
+        return false;
+    }
+    for (i = 0; i < n_ports; ++i) {
+        if ((r32(PORTSC0 + i * 4u) & PORT_CCS) != 0u) {
+            mask |= (1u << i);
+        }
+    }
+    if (last_ccs == 0xFFFFFFFFu) {
+        last_ccs = mask;
+        return false;
+    }
+    if (mask == last_ccs) {
+        return false;
+    }
+    last_ccs = mask;
+    n_dev = 0;
+    memset(devices, 0, sizeof(devices));
+    iso_qh = 0;
+    iso_qt = 0;
+    if (periodic_on) {
+        for (i = 0; i < 1024u; ++i) {
+            frame_list[i] = 1u;
+        }
+    }
+    delay_ms(10u);
     for (i = 0; i < n_ports; ++i) {
         if (port_reset(i)) {
             enum_device(i);

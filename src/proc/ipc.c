@@ -7,7 +7,12 @@
 #include "nic.h"
 #include "net.h"
 #include "string.h"
-#include "vga.h"
+#include "audio.h"
+#include "camera.h"
+#include "clipboard.h"
+#include "notify.h"
+#include "screenshot.h"
+#include "usb_msc.h"
 
 struct pipe {
     bool used;
@@ -129,6 +134,12 @@ void phase9_init(void)
     wlan_init();
     nic_init();
     net_init();
+    clipboard_init();
+    notify_init();
+    screenshot_init();
+    audio_init();
+    usb_msc_init();
+    camera_init();
     pipe_self_test();
 
     serial_write("devices: pci=");

@@ -1265,6 +1265,33 @@ void fb_copy_front(u8 *dst)
     memcpy(dst, src, (size_t)fb_layer_bytes());
 }
 
+bool fb_visible_pixel(u32 x, u32 y, u8 *r, u8 *g, u8 *b)
+{
+    u8 *pixel;
+    u8 *page;
+
+    if (!fb_ready || fb_front == NULL || x >= fb_w || y >= fb_h ||
+        r == NULL || g == NULL || b == NULL) {
+        return false;
+    }
+    page = fb_visible_page();
+    pixel = page + fb_vis_off(x, y);
+    if (fb_bits == 32 || fb_bits == 24) {
+        *b = pixel[0];
+        *g = pixel[1];
+        *r = pixel[2];
+        return true;
+    }
+    if (fb_bits == 16) {
+        u16 c = (u16)pixel[0] | ((u16)pixel[1] << 8);
+        *r = (u8)((c >> 11) << 3);
+        *g = (u8)(((c >> 5) & 0x3Fu) << 2);
+        *b = (u8)((c & 0x1Fu) << 3);
+        return true;
+    }
+    return false;
+}
+
 void fb_blend_to_front(const u8 *from, u8 amount)
 {
     u32 y;

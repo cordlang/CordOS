@@ -124,6 +124,21 @@
     "ob_another_title",
     "ob_another_body",
     "ob_add",
-    "ob_creating"
+    "ob_creating",
+    "home_camera",
+    "cam_none",
+    "cam_shot",
+    "cam_wait",
+    "toast_copy",
+    "toast_paste",
+    "toast_shot",
+    "toast_shot_ram",
+    "toast_usb",
+    "toast_cam_fail",
+    "settings_sound",
+    "settings_test",
+    "power_sleep",
+    "lock_title",
+    "lock_hint"
   ]
 }

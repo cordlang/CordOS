@@ -29,12 +29,19 @@
 #include "net.h"
 #include "sysmon.h"
 #include "task.h"
+#include "clipboard.h"
+#include "notify.h"
+#include "screenshot.h"
+#include "audio.h"
+#include "camera.h"
+#include "usb_msc.h"
+#include "userdb.h"
 
 #define DOCK_M     ui_px(18u)
 #define DOCK_H     ui_px(66u)
 #define DOCK_SLOT  ui_px(56u)
 #define DOCK_PADX  ui_px(18u)
-#define DOCK_APPS  6u
+#define DOCK_APPS  7u
 #define DOCK_ICON  ui_px(40u)
 #define DESK_TOP   ui_px(118u)
 #define STAT_H     ui_px(36u)
@@ -44,12 +51,12 @@
 #define CTX_HEADER  ui_px(34u)
 #define CTX_SEP     ui_px(8u)
 #define FILE_ROW   FONT_LINE
-#define MAX_WIN    4
-#define MAX_FILES  8
+#define MAX_WIN    5
+#define MAX_FILES  16
 #define TERM_ROWS  11
 #define TERM_COLS  52
-#define ICON_COUNT 5
-#define MENU_COUNT 7
+#define ICON_COUNT 6
+#define MENU_COUNT 8
 #define CTX_COUNT  5
 
 #define HIT_NONE     0u
@@ -72,6 +79,10 @@
 #define HIT_IC_0     0x820u
 #define HIT_ACT      0x830u
 #define ACT_N        6u
+#define HIT_VOL      0x840u
+#define HIT_VOL_TEST 0x841u
+#define HIT_CAM_SHOT 0x842u
+#define HIT_POWER_SLEEP 0x843u
 #define HIT_CTX      0xA00u
 #define HIT_DOCK     0xB00u
 #define HIT_STATUS   0xC00u
@@ -93,6 +104,7 @@ enum win_kind {
     WIN_SETTINGS,
     WIN_ABOUT,
     WIN_ACTIVITY,
+    WIN_CAMERA,
     WIN_POWER
 };
 
@@ -144,6 +156,11 @@ extern i32 s_dx;
 extern i32 s_dy;
 extern u32 s_hover;
 extern bool s_logout;
+extern bool s_lock;
+extern char s_lock_pass[32];
+extern u32 s_lock_len;
+extern bool s_lock_bad;
+extern i32 s_file_drag;
 extern char s_clock[8];
 extern char s_date[12];
 extern u32 s_last_min;
@@ -224,6 +241,7 @@ static inline const char *win_title(enum win_kind kind)
     case WIN_SETTINGS: return i18n(MSG_HOME_SETTINGS);
     case WIN_ABOUT:    return i18n(MSG_HOME_ABOUT);
     case WIN_ACTIVITY: return i18n(MSG_HOME_ACTIVITY);
+    case WIN_CAMERA:   return i18n(MSG_HOME_CAMERA);
     case WIN_POWER:    return i18n(MSG_HOME_POWER);
     default:           return "?";
     }
@@ -237,6 +255,7 @@ static inline enum ui_icon win_icon(enum win_kind kind)
     case WIN_SETTINGS: return UI_ICON_SETTINGS;
     case WIN_ABOUT:    return UI_ICON_ABOUT;
     case WIN_ACTIVITY: return UI_ICON_ACTIVITY;
+    case WIN_CAMERA:   return UI_ICON_CAMERA;
     case WIN_POWER:    return UI_ICON_POWER;
     default:           return UI_ICON_ABOUT;
     }
@@ -255,7 +274,8 @@ void files_preview(struct window *w, u32 index);
 void term_exec(struct window *w);
 i32 win_open(enum win_kind kind);
 void action_open(u32 item);
-void settings_layout(const struct window *w, u32 *lang_y, u32 *wp_y, u32 *ic_y);
+void settings_layout(const struct window *w, u32 *lang_y, u32 *wp_y, u32 *ic_y,
+                     u32 *vol_y);
 void settings_lang_btn(u32 bx, u32 lang_y, u32 i, u32 *x, u32 *y);
 void act_layout(const struct window *w, u32 *lx, u32 *ly, u32 *lw, u32 *rh,
                 u32 *rgap, u32 *dx, u32 *dy, u32 *dw, u32 *dh);
@@ -290,6 +310,8 @@ void desktop_drag(u32 id, i32 old_x, i32 old_y);
 void handle_click(u32 hit, bool dbl);
 void handle_right_click(u32 hit);
 void handle_key(u32 key);
+void handle_drop(void);
+void desktop_lock(void);
 bool desk_chrome_hit(u32 hit);
 bool desktop_widgets(void);
 bool is_double_click(u32 hit);

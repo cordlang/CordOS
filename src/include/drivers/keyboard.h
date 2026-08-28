@@ -8,5 +8,7 @@ bool keyboard_has_char(void);
 u32 keyboard_get_codepoint(void);
 /* ASCII compatibility helper; non-ASCII codepoints become '?'. */
 char keyboard_getchar(void);
+bool keyboard_ctrl_down(void);
+bool keyboard_gui_down(void);
 
 #endif
