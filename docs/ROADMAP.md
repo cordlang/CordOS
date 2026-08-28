@@ -42,6 +42,10 @@ en el mismo `cordos.bin`.
 | Shell | Kernel-mode, ES/EN, F1 emergencia | No es un proceso usuario |
 | UI | Idioma → splash → onboarding/login → desktop | Apps del dock = código kernel (ring 0) |
 | Red | PCI, virtio-net, WLAN host path | **Detectar ≠ stack usable** |
+| USB | EHCI: enum + control + bulk | **Sin isócrono.** Sin MSC (pendrive), HID USB ni UVC. xHCI = mensaje, no driver |
+| Audio | No hay driver | Ni AC97 ni HDA. Un beep del PIT no cuenta |
+| Cámara | No | UVC necesita isócrono USB. Videollamada = red + codec, no esta capa |
+| Portapapeles / captura | No | El compositor no copia ni hace PrintScreen |
 | SMP | `cpu_count_os = 1` | **Stub a propósito** |
 | Claves | `users.db` con hash | **FNV-1a + pepper**, no un KDF |
 | Marca | Logo y UI propios | Versión **0.1.0** / codename *instrumento*. Sin `LICENSE` en la raíz |
@@ -54,7 +58,8 @@ es histórico.
 **Parcial:** Fase 12 (falta `LICENSE`). Fase 13 (ELF + `spawn`/`exec`; un image
 window). Fase 14 (preempt en código; falta VBox). Fase 15 (fds VFS en
 read/write; Terminal del dock sigue ring 0). Fase 17 (hoja `prot`/W^X en
-`sys_mmap`; NX hw y flags ELF PT_LOAD abiertos).
+`sys_mmap`; NX hw y flags ELF PT_LOAD abiertos). Fases 20–24 (clipboard,
+USB útil, audio, cámara, ACPI) **abiertas**: no hay código de producto.
 
 ---
 
@@ -68,12 +73,19 @@ Cuando haya conflicto de tiempo, este orden gana:
 4. **P3 — Disco y ABI sin inflar.** Persistencia, loader ELF, spawn y fds VFS ya existen. **NX / flags ELF** siguen abiertos (Fase 17).
 5. **P4 — Autonomía.** Bootloader propio como camino documentado. **Hoy el default sigue siendo GRUB.**
 6. **P5 — Escala.** SMP AP, red usable, W^X / SMAP, vsync / modo juego ([`VISUAL_ROADMAP.md`](VISUAL_ROADMAP.md)).
+7. **P6 — Periféricos de un OS de escritorio.** Portapapeles, captura, pendrive,
+   audio, cámara. **Después** de 14/15, no en lugar de. Una webcam en el dock
+   con todo el UI en ring 0 no es producto.
 
 **Seguridad (P2 de hecho, Fase 17 en el plan):** honrar `mmap` `prot` y W^X.
 No perderlo detrás de “mmap anónimo real”. Hash FNV-1a: antes de “usuarios reales”.
 
 La GUI **ya no es opcional**. El pulido visual (reloj `dt`, damage rects) es P5
 respecto al aislamiento, no respecto a “¿tenemos desktop?”.
+
+Cámara, micrófono y “funciones de un OS de verdad” **no adelantan** a confirmar
+preempt en VBox ni a sacar la Terminal del dock a ring 3. Se planifican aquí
+(Fases 20–24) para no improvisarlas el día que alguien las pida.
 
 ---
 
@@ -103,7 +115,8 @@ No reabrir 0–11 para features nuevas. Eso va a 12+.
 ## 5. Fases abiertas (el trabajo)
 
 Cada fase: objetivo, prioridad, piezas, criterio de hecho. Una a la vez.
-Dependencia: no saltar a 18 (SMP) sin 14 (preempt estable en VBox).
+Dependencia: no saltar a 18 (SMP) ni a 21–23 (USB/audio/cámara) sin 14
+(preempt estable en VBox). No fingir cámara sin lista periódica USB.
 
 ### Fase 12 — Marca y contrato de producto
 **Prioridad:** P0  
@@ -259,6 +272,123 @@ Page-flip en el LFB de VBox **no** es el camino; ya se intentó.
 
 ---
 
+### Fase 20 — Escritorio cotidiano
+**Prioridad:** P6 (se siente OS; **no** adelanta a 14/15)  
+**Estado:** abierta. Cero código.  
+**Dependencias:** compositor actual. No exige ring 3 ni USB.
+
+Lo que un usuario espera el primer día **sin** hardware extra: copiar, pegar,
+capturar la pantalla, un aviso, bloquear la sesión. El dock hoy es Archivos,
+Terminal, Ajustes, Acerca de, Actividad — todo ring 0. Estas piezas viven en
+el compositor / sesión, no en un stack USB.
+
+| Pieza | Qué es | Qué no es |
+|---|---|---|
+| Portapapeles | Un buffer de sesión (texto; luego un bitmap) | Nube, historial infinito, Universal Clipboard |
+| Captura | PrintScreen → archivo en NosFS | Grabar vídeo, codec H.264 |
+| Notificaciones | Toast local (USB montado, captura lista) | Push, cuentas, banner web |
+| Bloqueo | Vuelve a login sin reboot; sesión intacta | KDF nuevo (eso es Fase 17) |
+| Arrastrar | Soltar un archivo de Archivos en una ventana | OLE / drag entre máquinas |
+
+**Hecho cuando:** se copia texto en Terminal o Archivos y se pega en otro sitio
+de la misma sesión; PrintScreen deja un archivo visible en Archivos; lock
+vuelve al login y el desktop sigue al desbloquear. F1 intacto.
+
+---
+
+### Fase 21 — USB de usuario (pendrive y HID)
+**Prioridad:** P6  
+**Estado:** abierta. Hoy EHCI enumera y hace control + bulk (`src/drivers/usb/ehci.c`).
+La lista periódica está apagada (`PERIODIC = 0`). xHCI se detecta y se ignora.  
+**Dependencias:** 14 (IRQs estables). Bulk ya existe; isócrono **no** es de esta fase.
+
+| Pieza | Criterio |
+|---|---|
+| Mass storage (MSC / BBB) | Un pendrive aparece en Archivos; leer/escribir NosFS o FAT de solo lectura (el autor elige; documentar en USER.md) |
+| HID USB | Teclado o ratón USB además del PS/2. El producto **sigue** pidiendo PS/2 en VBox hasta que HID esté probado |
+| Hotplug | Conectar/quitar se ve en serial y, si Fase 20 existe, en un toast |
+| xHCI | Fuera. Un guest solo-xHCI no es criterio de hecho |
+
+**Hecho cuando:** en QEMU o VBox, un USB mass-storage monta y un archivo se
+abre desde Archivos. Detectar el dispositivo en serial **no** cuenta.
+
+---
+
+### Fase 22 — Audio
+**Prioridad:** P6  
+**Estado:** abierta. No hay driver. `power.c` no es audio.  
+**Dependencias:** 14. Codec guest: **AC97 o Intel HDA** (QEMU `-device AC97` /
+ich9-hda, o el HDA de VBox). Un camino basta.
+
+| Pieza | Criterio |
+|---|---|
+| Salida | Un tono o un WAV pequeño se oye en el host |
+| Volumen | Ajustes tiene mute / nivel; teclas de volumen si el teclado las manda |
+| Micrófono | Captura a un buffer; un VU en Ajustes o Cámara. **Después** de salida |
+| Mixing | Un canal. No pipewire, no Bluetooth A2DP |
+
+**Hecho cuando:** el usuario oye algo que el guest reprodujo, documentado en
+[`USER.md`](USER.md). El PIT / PC speaker **no** cierra la fase.
+
+---
+
+### Fase 23 — Cámara (UVC)
+**Prioridad:** P6  
+**Estado:** abierta. Cero UVC. EHCI no hace isócrono.  
+**Dependencias:** 21 (USB estable) **y** lista periódica EHCI. Fase 22 (mic) es
+independiente: foto ≠ vídeo con sonido.
+
+Stack honesto:
+
+1. EHCI periodic / isócrono (hoy `PERIODIC = 0`, solo async).
+2. Clase USB Video (UVC): negociar un formato.
+3. MVP de imagen: **MJPEG o YUY2**. Sin H.264, sin ISP, sin autofocus de lujo.
+4. App **Cámara** en el dock: preview en una ventana + captura a NosFS.
+5. Guest de prueba: QEMU `usb-ehci` + webcam UVC, o passthrough USB en VBox.
+   El ratón del producto sigue siendo PS/2 (USER.md).
+
+| Pieza | Qué es | Qué no es |
+|---|---|---|
+| Preview | Frames al compositor, ≤ 30 fps VGA/720p si el guest aguanta | Efectos, beauty, AR |
+| Foto | Un archivo en Archivos | Galería cloud |
+| Varias cámaras | La primera que enumere UVC | Selector de dispositivo de producto |
+| Videollamada | — | Red (Fase 18) + codec + audio. **Otra fase, más tarde** |
+
+**Hecho cuando:** la ventana Cámara muestra el sensor del guest y una captura
+queda en NosFS. Un placeholder / wallpaper con icono de cámara **no** cuenta.
+
+---
+
+### Fase 24 — Energía de máquina
+**Prioridad:** P6  
+**Estado:** abierta. `machine_power_off` habla puertos ACPI de QEMU/VBox;
+batería es **100 % fingido**; no hay S3.  
+**Dependencias:** desktop (apagar ya está en UI).
+
+| Pieza | Criterio |
+|---|---|
+| Apagado | Ya hay camino UI; no reabrir salvo que falle en VBox |
+| Reposo S3 | Suspend / resume y el desktop sigue (QEMU `-M q35` o equivalente documentado) |
+| Batería | Porcentaje real vía ACPI si el guest lo ofrece; si no, no mostrar “100 %” como si hubiera medido |
+| Brillo | Solo si hay registro GPU/ACPI útil; en VBox a menudo no. No fingir slider |
+
+**Hecho cuando:** o bien S3 resume en un hypervisor documentado, o bien la UI
+deja de mentir sobre la batería. No hace falta las dos piezas a la vez.
+
+---
+
+### Fuera de alcance (hasta que entren aquí con fase y prioridad)
+
+No son “el siguiente commit” ni se implementan por sorpresa:
+
+- Bluetooth, AirDrop, colas de impresión, escáner TWAIN
+- GPU 3D / Vulkan / “el juego usa la GPU” (eso es [`VISUAL_ROADMAP.md`](VISUAL_ROADMAP.md) V4+)
+- Multi-monitor, teclado en pantalla, IME CJK
+- Videollamada, mensajes, cuentas cloud
+- WebCam como login (Face ID). El login sigue siendo clave (y FNV-1a no es KDF)
+
+---
+
 ## 6. Próximos 8 hitos (orden de ataque)
 
 | # | Hito | Fase | Pri |
@@ -276,6 +406,28 @@ Siguiente código: **hito 4** (confirmar preempt en VBox: teclado y ratón PS/2)
 luego **hito 7** (Terminal del dock en ring 3). El desktop sigue siendo ring 0
 hasta esa pieza de Fase 15.
 
+Cámara, audio y pendrive **no** entran en esta tabla. Van a [§6.1](#61-horizonte-de-escritorio-después-de-14--15).
+
+---
+
+## 6.1 Horizonte de escritorio (después de 14 / 15)
+
+Funciones naturales de un OS. Orden de ataque **cuando** 14 esté confirmado
+en VBox y la Terminal del dock sea (o esté en camino a ser) un proceso.
+
+| Orden | Función | Fase | Por qué ese orden |
+|---|---|---|---|
+| A | Portapapeles + PrintScreen + lock | 20 | Cero hardware nuevo; se siente OS al día siguiente |
+| B | Pendrive en Archivos | 21 | EHCI ya hace bulk; MSC es el USB que más se usa |
+| C | Altavoces + volumen | 22 | Un codec guest; el micrófono después |
+| D | Cámara UVC (preview + foto) | 23 | Exige isócrono, que 21 aún no pide |
+| E | HID USB, S3, batería honesta | 21 / 24 | Ratón USB no sustituye la prueba PS/2 de la Fase 14 |
+| — | Videollamada, Bluetooth, imprimir | — | Red + stacks que no existen. No planificar código |
+
+QEMU/VBox de prueba (cuando toque, no ahora): webcam UVC o `-device usb-storage`;
+audio AC97/HDA. El camino de producto del ratón **sigue siendo PS/2** hasta que
+HID USB tenga el mismo criterio de hecho que la Fase 14.
+
 ---
 
 ## 7. Árbol real (`src/`)
@@ -289,6 +441,7 @@ src/
   mm/              PMM, VMM, heap, page_fault
   proc/            task, sched, syscall, smp, ipc, user smoke
   drivers/         fb, teclado, ratón, PCI, AHCI, ATA, serial, net, USB/EHCI
+                   (audio, UVC, MSC: no hay fuentes)
   fs/              vfs, nosfs, initrd, persist, userdb
   ui/              gfx, login, desktop, session, widgets
   shell/           emergencia + i18n
@@ -314,6 +467,10 @@ ISO: `dist/cordos.iso`. Intermedios: `out/`.
 | `mmap` | Bump anónimo; hoja `prot` / W^X en `sys_mmap` | NX hw y flags ELF PT_LOAD (Fase 17) |
 | GUI | Compositor 2D propio; no GTK/Qt | Servidor gráfico vs blit in-process; dock aún ring 0 |
 | Red | Detectar virtio / WLAN host | Stack IP en guest (detectar ≠ producto) |
+| USB | EHCI control + bulk; enum al boot | MSC, HID, isócrono, xHCI, UVC (Fases 21 / 23) |
+| Audio | — | Un codec guest AC97 o HDA (Fase 22) |
+| Cámara | — | UVC + periodic EHCI. Videollamada ≠ esta fila (Fase 18+) |
+| Portapapeles | — | Buffer de sesión (Fase 20); no nube |
 | SMP | 1 CPU de verdad (stub) | AP + IPI |
 | Claves | FNV-1a + pepper, documentado | Sustituir por un KDF **antes** de “usuarios reales” |
 | Licencia | — | `LICENSE` en la raíz; el autor elige SPDX |
@@ -334,6 +491,10 @@ Actualizar esta tabla al cerrar una fila.
 | `mmap` usable | Anónimo **y** hoja `prot` / W^X | Bump sí; hoja sí; **NX hw no** |
 | Kernel multiproceso | Switch **y** preempt usable en VBox | Switch sí; preempt ON en código (**confirmar PS/2**) |
 | Sistema usable | Programas usuario + archivos por fds | spawn/fds sí; dock Terminal no |
+| Escritorio cotidiano | Copiar/pegar + captura + lock | No |
+| USB de usuario | Pendrive en Archivos | No (EHCI enumera; MSC no) |
+| Audio | Se oye algo que el guest reprodujo | No |
+| Cámara | Preview UVC + foto a NosFS | No |
 | Usuarios reales | KDF, no FNV-1a + pepper | No |
 | Sistema autónomo | Arranque propio + instalable | No (GRUB default) |
 | Sistema serio | SMP + red + W^X | No |
@@ -343,14 +504,18 @@ Actualizar esta tabla al cerrar una fila.
 ## 10. Cómo usar este archivo
 
 1. Un hito de la [§6](#6-próximos-8-hitos-orden-de-ataque) por tanda.
+   Periféricos (cámara, audio, USB) solo desde [§6.1](#61-horizonte-de-escritorio-después-de-14--15)
+   cuando 14/15 no estén bloqueando.
 2. Nombrar la fase (`Fase 14`, …) en el cambio.
 3. No reabrir 0–11. No tratar [`UI_PLAN.md`](UI_PLAN.md) “Ola 1” como trabajo
    de framebuffer: eso ya arranca.
 4. Trabajo visual nuevo → [`VISUAL_ROADMAP.md`](VISUAL_ROADMAP.md) (V1, V3, …).
 5. **Reparto:** kernel (`spawn`, fds VFS, `prot`/W^X, KDF) en C; UI y motion
-   aparte. Este archivo es el contrato; no diluir el hueco en otro doc.
+   aparte; USB/audio/cámara = drivers + una app de dock, no un “plugin” host.
+   Este archivo es el contrato; no diluir el hueco en otro doc.
 6. Si aparece un frente nuevo, **añadirlo aquí con prioridad** antes de
-   implementarlo.
+   implementarlo. Cámara y audio ya tienen fase (23 / 22): no abrir un doc
+   paralelo que las marque hechas.
 
 ---
 
@@ -365,3 +530,6 @@ en pie?**
 `sys_mmap` honra la hoja `prot` y rechaza W+X; **NX hardware** sigue abierto.
 FNV-1a no cierra usuarios. GRUB sigue siendo el default. SMP y red siguen
 en stub / detect.
+
+El horizonte de un OS de escritorio (clipboard, pendrive, audio, cámara) está
+en las Fases **20–24**. No hay código. No se finge preview ni volumen.

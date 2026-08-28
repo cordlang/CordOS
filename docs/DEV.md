@@ -12,6 +12,8 @@ Notas honestas (agosto 2026), sin inventar ABI:
 - `read`/`write`: fd 0 teclado, fd 1 VGA+serial, fd ≥ 2 → VFS. `open` reserva desde 2.
 - `spawn`/`exec` (8/9) cargan ELF64. Un solo image window (`0x40000000`); sin CR3 por proceso.
 - Hash de claves: FNV-1a + pepper, no un KDF.
+- USB: EHCI enumera (control + bulk). Sin MSC, HID, isócrono, audio ni UVC.
+  Eso es ROADMAP Fases 21–23; no inventar ABI de cámara aquí.
 
 ## Mapa de módulos (actual)
 
