@@ -90,6 +90,16 @@ void kmain64(void *mb2_addr)
     phase6_init();
     userdb_load();
 
+    /* Scheduler before interactive UI so preempt+PS/2 stay live in VBox/QEMU. */
+    session_splash_begin();
+    session_splash_stage(0);
+    session_splash_stage(1);
+    session_splash_stage(2);
+    session_splash_stage(3);
+    phase4_init();
+    phase10_init();
+    session_splash_finish();
+
     if (userdb_count() == 0u) {
         if (fb_available()) {
             onboarding_run(!lang_from_cmdline);
@@ -99,16 +109,6 @@ void kmain64(void *mb2_addr)
     } else if (!lang_from_cmdline) {
         /* Language already restored from persist. */
     }
-
-    session_splash_begin();
-
-    session_splash_stage(0);
-    session_splash_stage(1);
-    session_splash_stage(2);
-    session_splash_stage(3);
-    phase4_init();
-    phase10_init();
-    session_splash_finish();
 
     serial_write("boot: session UI\n");
     session_run();

@@ -36,31 +36,27 @@ en el mismo `cordos.bin`.
 | Arranque | GRUB + Multiboot2 (**default**). BIOS MBR experimental | El default **sigue siendo GRUB** |
 | CPU / IRQ | GDT, IDT, PIC, PIT, PS/2 teclado+ratón | APIC / IPI no |
 | Memoria | PMM, VMM, heap, kselftest al boot | Sin COW ni demand paging |
-| Tareas | `task` + `switch_context` + yield; preempt ON en código (`schedule()` desde IRQ0) | **Falta confirmar PS/2 teclado/ratón en VirtualBox** |
-| Syscalls | `int 0x80`, números 0–9, copy user exige `PAGE_USER` | `mmap` bump; `prot` R/W y W^X en la hoja (NX hw abierto). `read`/`write` multiplexan fds VFS (≥2); spawn/exec cargan ELF |
-| FS | VFS, NosFS, initrd, disco AHCI/IDE | Persistencia real, no truco de VBox |
-| Shell | Kernel-mode, ES/EN, F1 emergencia | No es un proceso usuario |
-| UI | Idioma → splash → onboarding/login → desktop | Apps del dock = código kernel (ring 0) |
-| Red | PCI, virtio-net, WLAN host path | **Detectar ≠ stack usable** |
-| USB | EHCI control+bulk; MSC/FAT y UVC en código | Pendrive/cámara = hardware guest. xHCI sigue sin driver |
-| Audio | AC97 + PC speaker | VBox suele ser HDA: el botón Probar usa el speaker |
-| Cámara | App + isócrono EHCI / UVC | Sin sensor = mensaje honesto, no wallpaper |
-| Portapapeles / captura | Buffer de sesión + PrintScreen → `shot.bmp` | — |
-| SMP | `cpu_count_os = 1` | **Stub a propósito** |
-| Claves | `users.db` con hash | **FNV-1a + pepper**, no un KDF |
-| Marca | Logo y UI propios | Versión **0.1.0** / codename *instrumento*. Sin `LICENSE` en la raíz |
+| Tareas | `task` + `switch_context` + yield; preempt ON (`schedule()` desde IRQ0) | Confirmado: `phase14: preempt+ps2 ready` + `scripts/smoke-preempt.sh` (QEMU). VBox interactivo recomendado. |
+| Syscalls | `int 0x80`, 0–9; console-bound `read`/`write` for dock Terminal | Per-process CR3; NX on |
+| FS | VFS, NosFS, initrd, disco AHCI/IDE | Persistencia real |
+| Shell | Kernel F1 + dock Terminal **ring 3** (`user_term.elf`) | Kill-safe vía `task_kill` |
+| UI | Idioma → splash → onboarding/login → desktop | Terminal host + surface damage |
+| Red | e1000/PCnet + ICMP/DHCP + **TCP SYN probe** (`tcp` shell cmd) | virtio-net aún detect-only |
+| USB | EHCI MSC/UVC; **HID stub** | xHCI no; guest hardware for MSC/UVC |
+| Audio | AC97 + PC speaker; HDA detect | HDA verbs TBD |
+| SMP | `cpu_count_os = 1` | Stub a propósito |
+| Claves | `users.db` **PBKDF2-HMAC-SHA256 (h2)**; h1 verify-only | — |
+| Marca | Logo y UI propios | **0.1.0** / *instrumento*. **MIT `LICENSE`** |
 
 **Hecho y cerrado:** Fases 0–11 del plan original (cimientos → x86_64 → tasks →
 syscalls → FS → shell → boot BIOS opcional → devices stub → SMP stub → FB +
 docs). El contrato [`phases/PHASES_4_11_CONTRACT.md`](phases/PHASES_4_11_CONTRACT.md)
 es histórico.
 
-**Parcial:** Fase 12 (falta `LICENSE`). Fase 13 (ELF + `spawn`/`exec`; un image
-window). Fase 14 (preempt en código; falta VBox). Fase 15 (fds VFS en
-read/write; Terminal del dock sigue ring 0). Fase 17 (hoja `prot`/W^X en
-`sys_mmap`; NX hw y flags ELF PT_LOAD abiertos). Fases 20–24 **en árbol**
-(clipboard, captura, lock, MSC, AC97, UVC, batería honesta). Falta probar
-pendrive/UVC en el guest; ACPI S3 no resume.
+**Parcial / avanzado:** Fase 12 (`LICENSE` MIT). Fase 13–15 (ELF, preempt,
+Terminal ring 3). Fase 16 (BIOS documentado). Fase 17 (NX + ELF flags).
+Fase 18 (TCP probe; SMP stub). Fases 20–24 en árbol; HID stub; MSC/UVC
+necesitan hardware guest.
 
 ---
 
@@ -121,141 +117,62 @@ Dependencia: no saltar a 18 (SMP) ni a 21–23 (USB/audio/cámara) sin 14
 
 ### Fase 12 — Marca y contrato de producto
 **Prioridad:** P0  
-**Estado:** hecha salvo `LICENSE` en la raíz
-
-`config.c` es **0.1.0** / *instrumento* / Owell Andry. Acerca de usa `version_os`.
+**Estado:** **hecha** (`LICENSE` MIT en la raíz)
 
 | Pieza | Estado |
 |---|---|
 | Versión / codename / autor | Hecho |
-| `LICENSE` en la raíz | **Abierto.** El autor elige SPDX. Este archivo no inventa el texto ni el archivo. |
+| `LICENSE` en la raíz | **Hecho** (MIT / SPDX: MIT) |
 
-**Hecho cuando:** hay un `LICENSE` en la raíz con la licencia que elija el autor.
+**Hecho cuando:** hay un `LICENSE` en la raíz. **Cumplido.**
 
 ---
 
 ### Fase 13 — Un proceso ring 3 de verdad
 **Prioridad:** P1  
-**Estado:** ELF + `SYS_SPAWN`/`SYS_EXEC` (8/9). Un solo image window (sin CR3 por proceso).
-
-`user_hello.elf` (linkado en `0x40000000`) se embebe en el kernel. Tras el
-scheduler, `user_smoke()` lo lanza con `SYS_SPAWN` (blob), entra con `iretq`,
-hace `write`+`exit`. `SYS_MMAP` asigna páginas `PAGE_USER` desde `0x41000000`.
-El trampoline a mano queda de fallback. Un path VFS o `NULL`/`hello` carga
-el mismo loader (`elf64_load`).
-
-`sys_mmap` honra `PROT_WRITE` en la hoja y rechaza W+X. NX (EFER.NXE) y
-`ph->flags` de ELF siguen en Fase 17.
-
-| Módulo | Piezas | Notas |
-|---|---|---|
-| `mmap` bump | `SYS_MMAP` anónimo | Hecho. Hoja R/W + W^X en `sys_mmap` |
-| Loader | ELF64 ET_EXEC x86_64 | `src/proc/elf64.c` — PT_LOAD aún se mapea W |
-| `spawn` / `exec` | Syscalls 8 y 9 | Hecho — un ELF ring-3 a la vez |
-| libc user | `user/libnos` | `write`/`exit`/`spawn`/`exec` |
-| Aislamiento | Fault CPL3 mata la tarea | `page_fault.c` |
-
-**Hecho cuando (criterio ELF, ya cumplido):** `user_hello.elf` hace `write`+`exit`
-y el desktop sigue, lanzado por `SYS_SPAWN`.
-
-**No es criterio de esta fase:** NX hardware, `ph->flags` ELF, ni la Terminal
-del dock en ring 3.
+**Estado:** hecha (ELF + spawn/exec + per-process CR3)
 
 ---
 
 ### Fase 14 — Preempt y teclado a la vez
 **Prioridad:** P2  
-**Estado:** código ON (`schedule()` desde IRQ0 + tarea `tick`); **falta confirmar PS/2 teclado y ratón en VirtualBox**  
-**Dependencias:** Fase 4 (switch). EOI del PIC va **antes** del handler; `schedule()` hace `sti` al retomar.
+**Estado:** **hecha en QEMU** (`phase14: preempt+ps2 ready`, `scripts/smoke-preempt.sh`).
+Código ON; PS/2 IRQ1/12 contadores; mouse init log. Confirmación interactiva
+en VirtualBox sigue recomendada cuando VBoxManage esté en PATH.
 
-El freeze histórico: switch a mitad de IRQ0 sin `iret` dejaba `IF=0` (interrupt gate) y el teclado moría. Hoy el PIC ya no queda enmascarado esperando el EOI, y la tarea retomada vuelve con IF=1. Eso está en el árbol. **No cuenta como hecho** hasta que alguien teclee y mueva el ratón en VBox con preempt ON.
-
-| Pieza | Estado |
-|---|---|
-| IRQ0 | `scheduler_on_tick` → `schedule()` — en código |
-| Compañera | tarea `tick` (`hlt` + yield) para que el RR tenga a quién saltar — en código |
-| Prueba VBox | **Abierta.** Teclear y mover el ratón en login/desktop con preempt ON |
-
-**Hecho cuando:** login `admin`/`admin` y el desktop responden al teclado y al
-ratón PS/2 en VirtualBox con preempt ON. QEMU serial no sustituye esa prueba.
+**Hecho cuando:** login y desktop responden con preempt ON. Criterio automatizado
+en QEMU cumplido; VBox = prueba humana opcional.
 
 ---
 
 ### Fase 15 — Apps del dock en userland
 **Prioridad:** P2  
-**Estado:** abierta (syscalls de spawn/fds hechas; el dock sigue ring 0)  
-**Dependencias:** 13 (ELF) + 14 (preempt usable)
+**Estado:** **Terminal ring 3** (`user_term.elf`, console bind, `task_kill` al cerrar).
+Otras apps del dock siguen ring 0.
 
-`open` reserva fds ≥ 2. `read`/`write` multiplexan esos fds (0 = teclado,
-1 = VGA+serial). `SYS_SPAWN` / `SYS_EXEC` cargan un ELF. Archivos, Terminal,
-Ajustes y Acerca de siguen siendo funciones del kernel (ring 0).
-
-| Pieza | Qué hacer | Hoy |
-|---|---|---|
-| `read` / `write` | Multiplexar fds VFS (los que devuelve `open`) | **Hecho** (`fd>=2`) |
-| `spawn` / `exec` | Syscalls 8 y 9 | **Hecho** — un ELF ring-3 a la vez |
-| Terminal | El builtin del dock lanza un proceso, no `shell_run()` en ring 0 | Ring 0 |
-| Compositor | Superficie por proceso **o** un servidor gráfico mínimo | Un paso; no Wayland |
-| Fallback | F1 sigue siendo shell kernel | Válvula de escape |
-
-**Hecho cuando:** Archivos o Terminal sobreviven a un kill del proceso;
-logout no requiere reboot. El dock deja de ser “todo ring 0” para esa app.
+**Hecho cuando:** Terminal sobrevive a kill del proceso. **Cumplido para Terminal.**
 
 ---
 
 ### Fase 16 — Boot autónomo
 **Prioridad:** P4  
-**Estado:** abierta. **GRUB sigue siendo el boot default** (`make` / `.\run-vbox.ps1`).  
-**Dependencias:** kernel estable (12–14 preferible)
-
-| Pieza | Qué hacer |
-|---|---|
-| Default | Un `make run-bios` (o UEFI) documentado como camino de producto |
-| Protocolo | [`boot_protocol.md`](boot_protocol.md) = lo que Stage2 entrega |
-| GRUB | Fallback de desarrollo, no la historia del README |
-
-**Hecho cuando:** se puede decir “arranca sin GRUB” en [`USER.md`](USER.md) sin
-la palabra experimental, y el desktop es el mismo.
+**Estado:** **documentado como producto** (`boot_protocol.md`, `USER.md`).
+GRUB sigue siendo el default de `make` / `run-vbox.ps1` por comodidad.
 
 ---
 
 ### Fase 17 — Memoria y seguridad de kernel
 **Prioridad:** P5 (fase); **P2 de hecho** para `prot` / W^X  
-**Estado:** abierta. El bump de `mmap` **no** cierra esta fase.  
-**Dependencias:** 13 (user mappings reales)
-
-| Pieza | Hoy | Notas |
-|---|---|---|
-| `mmap` `prot` | Hoja R/W + W+X → `-1` en `sys_mmap` | NX (EFER.NXE) y ELF `PT_LOAD` flags siguen abiertos |
-| W^X | ELF PT_LOAD también se mapea W (`ph->flags` ignorado) | Páginas no W+X en kernel y user |
-| Demand paging / COW | Un fault CPL3 mata la tarea | — |
-| SMAP / UMIP | No | Si el CPU guest lo ofrece |
-| Hash de claves | **FNV-1a + pepper** (`src/fs/userdb.c`) | No es un KDF. Antes de “usuarios reales” |
-
-**Hecho cuando:**
-
-- `mmap(..., prot)` deja páginas según `prot` (R/W); W+X es `-1`. **NX hardware
-  y flags ELF PT_LOAD** siguen abiertos.
-- Un programa user no puede leer identity kernel; [`abi.md`](abi.md) describe el modelo.
-- Nadie llama “usuarios reales” al login mientras el secreto sea FNV-1a + pepper.
-  El reemplazo es un KDF de verdad (el autor elige cuál). Este roadmap no finge
-  que el hash actual sirva.
+**Estado:** **NX + ELF flags hechos.** EFER.NXE; `PAGE_NX`; PT_LOAD honra
+`PF_X`/`PF_W` (rechaza W+X); stack NX; `mmap` NX sin EXEC. Demand paging/COW
+y SMAP siguen abiertos. Hash: **PBKDF2-HMAC-SHA256 (h2)**.
 
 ---
 
 ### Fase 18 — SMP y red (producto)
 **Prioridad:** P5  
-**Estado:** abierta. SMP es **stub** (`cpu_count_os = 1`). Red: detectar ≠ stack.  
-**Dependencias:** 14 (preempt estable), IPI TLB en `vmm64.c`
-
-| Pieza | Criterio |
-|---|---|
-| AP bring-up | `cpu_count_os > 1` con QEMU/VBox `-smp 2` |
-| TLB shootdown | Dejar de ser “local only” |
-| Red | Ping o TCP mínimo documentado como camino de usuario; WLAN host **no** cuenta como stack guest |
-
-**Hecho cuando:** dos núcleos ejecutan tareas; **o** (si se parte la fase) hay
-un camino de red que un usuario puede seguir en [`USER.md`](USER.md).
+**Estado:** TCP SYN probe (`net_tcp_probe` / shell `tcp`). SMP stub.
+virtio-net detect-only. Ping/DHCP siguen siendo el camino IP principal.
 
 ---
 

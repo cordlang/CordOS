@@ -12,6 +12,7 @@
 #include "user.h"
 #include "serial.h"
 #include "heap.h"
+#include "console.h"
 
 extern void syscall_entry(void);
 
@@ -166,6 +167,8 @@ static i64 sys_write(u64 fd, u64 buf_u, u64 len)
     }
 
     if (fd == 1) {
+        struct task *t = task_current();
+
         done = 0;
         while (done < len) {
             u64 chunk = len - done;
@@ -176,8 +179,14 @@ static i64 sys_write(u64 fd, u64 buf_u, u64 len)
             if (copy_from_user(kbuf, buf_u + done, chunk) < 0) {
                 return -1;
             }
-            vga_write_utf8(kbuf, (size_t)chunk);
-            serial_write_n(kbuf, (size_t)chunk);
+            if (t != NULL && console_bound_pid(t->pid)) {
+                if (console_write(t->pid, kbuf, chunk) < 0) {
+                    return -1;
+                }
+            } else {
+                vga_write_utf8(kbuf, (size_t)chunk);
+                serial_write_n(kbuf, (size_t)chunk);
+            }
             done += chunk;
         }
         return (i64)len;
@@ -234,6 +243,26 @@ static i64 sys_read(u64 fd, u64 buf_u, u64 len)
     }
 
     if (fd == 0) {
+        struct task *t = task_current();
+
+        if (t != NULL && console_bound_pid(t->pid)) {
+            char tmp[SYS_COPY_MAX];
+            i64 n;
+            u64 chunk = len > SYS_COPY_MAX ? SYS_COPY_MAX : len;
+
+            n = console_read(t->pid, tmp, chunk);
+            if (n < 0) {
+                return -1;
+            }
+            if (n == 0) {
+                return 0;
+            }
+            if (copy_to_user(buf_u, tmp, (u64)n) < 0) {
+                return -1;
+            }
+            return n;
+        }
+
         done = 0;
         while (done < len) {
             u64 chunk = len - done;
@@ -298,7 +327,16 @@ static i64 sys_mmap(u64 hint, u64 len, u64 prot)
 {
     u64 va;
     u64 map_len;
-    u32 extra;
+    u64 extra;
+    struct task *t = task_current();
+    u64 *bump = &mmap_bump_os;
+
+    if (t != NULL && t->mmap_bump != 0) {
+        bump = &t->mmap_bump;
+    } else if (t != NULL) {
+        t->mmap_bump = USER_MMAP_BASE;
+        bump = &t->mmap_bump;
+    }
 
     if (len == 0 || len > USER_MMAP_MAX) {
         return -1;
@@ -307,18 +345,20 @@ static i64 sys_mmap(u64 hint, u64 len, u64 prot)
     if (map_len == 0) {
         return -1;
     }
-    /* Fase 17: W^X. PROT_WRITE y PROT_EXEC juntos no. NX hardware
-     * (EFER.NXE + PTE.XD) sigue abierto; esto ya corta el combo. */
+    /* Fase 17: W^X soft + PAGE_NX when not executable. */
     if ((prot & PROT_WRITE) != 0 && (prot & PROT_EXEC) != 0) {
         return -1;
     }
     extra = 0;
     if ((prot & PROT_WRITE) != 0) {
-        extra = PAGE_WRITE;
+        extra |= PAGE_WRITE;
+    }
+    if ((prot & PROT_EXEC) == 0) {
+        extra |= PAGE_NX;
     }
 
     if (hint == 0) {
-        va = mmap_bump_os;
+        va = *bump;
         if (va < USER_MMAP_BASE || va + map_len < va ||
             va + map_len > USER_IMAGE_MAX) {
             return -1;
@@ -326,7 +366,7 @@ static i64 sys_mmap(u64 hint, u64 len, u64 prot)
         if (vmm_map_user_anon(va, map_len, extra) != 0) {
             return -1;
         }
-        mmap_bump_os = va + map_len;
+        *bump = va + map_len;
         return (i64)va;
     }
 

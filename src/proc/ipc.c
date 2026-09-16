@@ -13,6 +13,9 @@
 #include "notify.h"
 #include "screenshot.h"
 #include "usb_msc.h"
+#include "usb_hid.h"
+#include "console.h"
+#include "surface.h"
 
 struct pipe {
     bool used;
@@ -139,7 +142,10 @@ void phase9_init(void)
     screenshot_init();
     audio_init();
     usb_msc_init();
+    usb_hid_init();
     camera_init();
+    console_init();
+    surface_init();
     pipe_self_test();
 
     serial_write("devices: pci=");

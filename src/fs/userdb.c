@@ -1,6 +1,7 @@
 #include "userdb.h"
 #include "nosfs.h"
 #include "serial.h"
+#include "sha256.h"
 #include "string.h"
 
 #define USERS_FILE "users.db"
@@ -9,68 +10,20 @@ static struct user_rec s_users[USERDB_MAX];
 static u32 s_count;
 static u32 s_cur;
 
-#define PASS_TAG     "h1"
-#define PASS_TAG_LEN 2u
-#define PASS_HEX_LEN 16u
-#define PASS_STORED  19u
+#define PASS_TAG_H1     "h1"
+#define PASS_TAG_H2     "h2"
+#define PASS_TAG_LEN    2u
+#define PASS_H1_HEX_LEN 16u
+#define PASS_H1_STORED  19u
+#define PASS_SALT_LEN   8u
+#define PASS_SALT_HEX   16u
+#define PASS_DK_LEN     32u
+#define PASS_DK_HEX     64u
+#define PASS_H2_STORED  83u /* tag + salt hex + dk hex + NUL */
+#define PASS_ITERS      2048u
+#define PASS_PEPPER     "CordOS.userdb.v1"
 
-static u64 fnv1a64_pass(const char *slug, const char *pass)
-{
-    static const char pepper[] = "CordOS.userdb.v1";
-    u64 h = 14695981039346656037ull;
-    const char *p;
-
-    for (p = slug; p != NULL && *p != '\0'; ++p) {
-        h ^= (u8)*p;
-        h *= 1099511628211ull;
-    }
-    h ^= 0xFFu;
-    h *= 1099511628211ull;
-    for (p = pass; p != NULL && *p != '\0'; ++p) {
-        h ^= (u8)*p;
-        h *= 1099511628211ull;
-    }
-    for (p = pepper; *p != '\0'; ++p) {
-        h ^= (u8)*p;
-        h *= 1099511628211ull;
-    }
-    return h;
-}
-
-static void pass_store(char *dst, u32 max, const char *pass, const char *slug)
-{
-    static const char hex[] = "0123456789abcdef";
-    u64 h = fnv1a64_pass(slug, pass);
-    u32 i;
-
-    if (dst == NULL || max < PASS_STORED) {
-        return;
-    }
-    dst[0] = PASS_TAG[0];
-    dst[1] = PASS_TAG[1];
-    for (i = 0; i < PASS_HEX_LEN; ++i) {
-        dst[PASS_TAG_LEN + i] =
-            hex[(h >> (60u - 4u * i)) & 0xFu];
-    }
-    dst[PASS_TAG_LEN + PASS_HEX_LEN] = '\0';
-}
-
-static int pass_is_hash(const char *s)
-{
-    u32 i;
-
-    if (s == NULL || s[0] != PASS_TAG[0] || s[1] != PASS_TAG[1]) {
-        return 0;
-    }
-    for (i = 0; i < PASS_HEX_LEN; ++i) {
-        char c = s[PASS_TAG_LEN + i];
-
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
-            return 0;
-        }
-    }
-    return s[PASS_TAG_LEN + PASS_HEX_LEN] == '\0';
-}
+static const char hexdig[] = "0123456789abcdef";
 
 static int ct_eq_n(const char *a, const char *b, u32 n)
 {
@@ -114,6 +67,184 @@ static void copy_z(char *dst, u32 max, const char *src)
         ++i;
     }
     dst[i] = '\0';
+}
+
+static u32 cstrlen(const char *s)
+{
+    u32 n = 0;
+
+    if (s == NULL) {
+        return 0;
+    }
+    while (s[n] != '\0') {
+        ++n;
+    }
+    return n;
+}
+
+static u64 fnv1a64_pass(const char *slug, const char *pass)
+{
+    static const char pepper[] = PASS_PEPPER;
+    u64 h = 14695981039346656037ull;
+    const char *p;
+
+    for (p = slug; p != NULL && *p != '\0'; ++p) {
+        h ^= (u8)*p;
+        h *= 1099511628211ull;
+    }
+    h ^= 0xFFu;
+    h *= 1099511628211ull;
+    for (p = pass; p != NULL && *p != '\0'; ++p) {
+        h ^= (u8)*p;
+        h *= 1099511628211ull;
+    }
+    for (p = pepper; *p != '\0'; ++p) {
+        h ^= (u8)*p;
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+static void bytes_to_hex(char *dst, const u8 *src, u32 n)
+{
+    u32 i;
+
+    for (i = 0; i < n; ++i) {
+        dst[i * 2u] = hexdig[(src[i] >> 4) & 0xFu];
+        dst[i * 2u + 1u] = hexdig[src[i] & 0xFu];
+    }
+}
+
+static int hex_nibble(char c)
+{
+    if (c >= '0' && c <= '9') {
+        return (int)(c - '0');
+    }
+    if (c >= 'a' && c <= 'f') {
+        return (int)(c - 'a' + 10);
+    }
+    if (c >= 'A' && c <= 'F') {
+        return (int)(c - 'A' + 10);
+    }
+    return -1;
+}
+
+static int is_hex_run(const char *s, u32 n)
+{
+    u32 i;
+
+    for (i = 0; i < n; ++i) {
+        if (hex_nibble(s[i]) < 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int pass_is_h1(const char *s)
+{
+    if (s == NULL || s[0] != PASS_TAG_H1[0] || s[1] != PASS_TAG_H1[1]) {
+        return 0;
+    }
+    if (!is_hex_run(s + PASS_TAG_LEN, PASS_H1_HEX_LEN)) {
+        return 0;
+    }
+    return s[PASS_TAG_LEN + PASS_H1_HEX_LEN] == '\0';
+}
+
+static int pass_is_h2(const char *s)
+{
+    if (s == NULL || s[0] != PASS_TAG_H2[0] || s[1] != PASS_TAG_H2[1]) {
+        return 0;
+    }
+    if (!is_hex_run(s + PASS_TAG_LEN, PASS_SALT_HEX + PASS_DK_HEX)) {
+        return 0;
+    }
+    return s[PASS_TAG_LEN + PASS_SALT_HEX + PASS_DK_HEX] == '\0';
+}
+
+static int pass_is_hash(const char *s)
+{
+    return pass_is_h1(s) || pass_is_h2(s);
+}
+
+/* Deterministic salt: first 8 bytes of SHA-256(pepper || slug). */
+static void derive_salt(u8 salt[PASS_SALT_LEN], const char *slug)
+{
+    static const char pepper[] = PASS_PEPPER;
+    u8 msg[64];
+    u8 dig[32];
+    u32 o = 0;
+    u32 i;
+
+    for (i = 0; pepper[i] != '\0' && o < sizeof(msg); ++i) {
+        msg[o++] = (u8)pepper[i];
+    }
+    for (i = 0; slug != NULL && slug[i] != '\0' && o < sizeof(msg); ++i) {
+        msg[o++] = (u8)slug[i];
+    }
+    sha256(msg, o, dig);
+    memcpy(salt, dig, PASS_SALT_LEN);
+}
+
+static void pass_store(char *dst, u32 max, const char *pass, const char *slug)
+{
+    u8 salt[PASS_SALT_LEN];
+    u8 dk[PASS_DK_LEN];
+
+    if (dst == NULL || max < PASS_H2_STORED || pass == NULL) {
+        return;
+    }
+    derive_salt(salt, slug);
+    pbkdf2_hmac_sha256((const u8 *)pass, cstrlen(pass), salt, PASS_SALT_LEN,
+                       PASS_ITERS, dk, PASS_DK_LEN);
+    dst[0] = PASS_TAG_H2[0];
+    dst[1] = PASS_TAG_H2[1];
+    bytes_to_hex(dst + PASS_TAG_LEN, salt, PASS_SALT_LEN);
+    bytes_to_hex(dst + PASS_TAG_LEN + PASS_SALT_HEX, dk, PASS_DK_LEN);
+    dst[PASS_TAG_LEN + PASS_SALT_HEX + PASS_DK_HEX] = '\0';
+}
+
+static void pass_store_h1(char *dst, u32 max, const char *pass, const char *slug)
+{
+    u64 h = fnv1a64_pass(slug, pass);
+    u32 i;
+
+    if (dst == NULL || max < PASS_H1_STORED) {
+        return;
+    }
+    dst[0] = PASS_TAG_H1[0];
+    dst[1] = PASS_TAG_H1[1];
+    for (i = 0; i < PASS_H1_HEX_LEN; ++i) {
+        dst[PASS_TAG_LEN + i] = hexdig[(h >> (60u - 4u * i)) & 0xFu];
+    }
+    dst[PASS_TAG_LEN + PASS_H1_HEX_LEN] = '\0';
+}
+
+static int pass_verify(const char *stored, const char *pass, const char *slug)
+{
+    if (stored == NULL || pass == NULL) {
+        return 0;
+    }
+    if (pass_is_h2(stored)) {
+        char computed[PASS_H2_STORED];
+
+        pass_store(computed, sizeof(computed), pass, slug);
+        return ct_eq_n(computed, stored, PASS_H2_STORED - 1u);
+    }
+    if (pass_is_h1(stored)) {
+        char computed[PASS_H1_STORED];
+
+        pass_store_h1(computed, sizeof(computed), pass, slug);
+        return ct_eq_n(computed, stored, PASS_H1_STORED - 1u);
+    }
+    {
+        char plain[USERDB_PASS_MAX];
+
+        memset(plain, 0, sizeof(plain));
+        copy_z(plain, sizeof(plain), pass);
+        return ct_eq_n(plain, stored, USERDB_PASS_MAX);
+    }
 }
 
 static void make_slug(char *out, u32 max, const char *name)
@@ -247,11 +378,11 @@ static void create_home(const char *slug, const char *name)
 
 void userdb_load(void)
 {
-    char buf[1024];
+    char buf[2048];
     int n;
     u32 i;
     int want_name = 1;
-    char line[USERDB_NAME_MAX];
+    char line[USERDB_PASS_MAX];
     u32 lp;
 
     s_count = 0;
@@ -386,7 +517,6 @@ int userdb_add(const char *name, const char *pass)
 int userdb_auth(const char *name, const char *pass)
 {
     u32 i;
-    char hashed[USERDB_PASS_MAX];
 
     if (name == NULL || pass == NULL) {
         return 0;
@@ -395,46 +525,34 @@ int userdb_auth(const char *name, const char *pass)
         if (!(streq(name, s_users[i].name) || streq(name, s_users[i].slug))) {
             continue;
         }
-        if (pass_is_hash(s_users[i].pass)) {
-            pass_store(hashed, sizeof(hashed), pass, s_users[i].slug);
-            if (ct_eq_n(hashed, s_users[i].pass, PASS_STORED - 1u)) {
-                s_cur = i;
-                return 1;
-            }
-        } else {
-            char plain[USERDB_PASS_MAX];
-
-            memset(plain, 0, sizeof(plain));
-            copy_z(plain, sizeof(plain), pass);
-            if (ct_eq_n(plain, s_users[i].pass, USERDB_PASS_MAX)) {
-                pass_store(s_users[i].pass, USERDB_PASS_MAX, pass,
-                           s_users[i].slug);
-                (void)save_db();
-                s_cur = i;
-                return 1;
-            }
+        if (!pass_verify(s_users[i].pass, pass, s_users[i].slug)) {
+            return 0;
         }
+        /* Migrate plaintext to h2; h1 remains verify-only until rewrite. */
+        if (!pass_is_hash(s_users[i].pass)) {
+            pass_store(s_users[i].pass, USERDB_PASS_MAX, pass, s_users[i].slug);
+            (void)save_db();
+        }
+        s_cur = i;
+        return 1;
     }
     return 0;
 }
 
 int userdb_auth_current(const char *pass)
 {
-    const struct user_rec *u = userdb_current();
-    char hashed[USERDB_PASS_MAX];
+    struct user_rec *u;
 
-    if (u == NULL || pass == NULL) {
+    if (s_cur >= s_count || pass == NULL) {
         return 0;
     }
-    if (pass_is_hash(u->pass)) {
-        pass_store(hashed, sizeof(hashed), pass, u->slug);
-        return ct_eq_n(hashed, u->pass, PASS_STORED - 1u);
+    u = &s_users[s_cur];
+    if (!pass_verify(u->pass, pass, u->slug)) {
+        return 0;
     }
-    {
-        char plain[USERDB_PASS_MAX];
-
-        memset(plain, 0, sizeof(plain));
-        copy_z(plain, sizeof(plain), pass);
-        return ct_eq_n(plain, u->pass, USERDB_PASS_MAX);
+    if (!pass_is_hash(u->pass)) {
+        pass_store(u->pass, USERDB_PASS_MAX, pass, u->slug);
+        (void)save_db();
     }
+    return 1;
 }

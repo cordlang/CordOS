@@ -121,6 +121,8 @@ struct window {
     u32 term_count;
     char term_input[TERM_COLS];
     u32 term_len;
+    /* Fase 15: ring-3 shell pid (0 = kernel REPL fallback). */
+    u32 term_pid;
 };
 
 enum spot_kind {

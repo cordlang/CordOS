@@ -3,6 +3,7 @@
 #include "gdt.h"
 #include "isr.h"
 #include "heap.h"
+#include "vmm.h"
 
 static void tss_load_task_rsp0(struct task *task)
 {
@@ -111,6 +112,16 @@ void schedule(void)
     next->state = TASK_RUNNING;
     current_task_os = next;
     tss_load_task_rsp0(next);
+
+    /* Switch address space before restoring the stack (user mappings). */
+    {
+        u64 next_cr3 = next->cr3 != 0 ? next->cr3 : vmm_kernel_cr3();
+        u64 prev_cr3 = prev->cr3 != 0 ? prev->cr3 : vmm_kernel_cr3();
+
+        if (next_cr3 != prev_cr3) {
+            vmm_switch(next_cr3);
+        }
+    }
 
     /* Locals after switch_context belong to the resumed stack, not the
      * task that just yielded. Stash a dying prev so the incoming task

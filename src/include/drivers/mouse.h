@@ -23,6 +23,8 @@ struct mouse_event {
 
 void mouse_init(void);
 bool mouse_ready(void);
+/* Fase 14: IRQ12 activity under preempt. */
+u32 mouse_irq_count(void);
 i32 mouse_x(void);
 i32 mouse_y(void);
 u8 mouse_buttons(void);

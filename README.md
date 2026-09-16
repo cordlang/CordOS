@@ -110,7 +110,7 @@ src/
 | [`docs/USER.md`](docs/USER.md) | Compilar, VirtualBox, QEMU, idioma |
 | [`docs/DEV.md`](docs/DEV.md) | Mapa de módulos, syscalls, drivers |
 | [`docs/UI_PLAN.md`](docs/UI_PLAN.md) | UX: arranque → login → Home |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan vivo (canónico). 0–11 cerradas. Siguiente: preempt en VBox, Terminal ring 3. Horizonte: clipboard, USB, audio, cámara (20–24) |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan vivo (canónico). 0–11 cerradas. Preempt+Terminal ring3+NX+PBKDF2+TCP probe hechos. Horizon: SMP AP, xHCI/HDA verbs. |
 | [`docs/abi.md`](docs/abi.md) | ABI de syscalls |
 | [`docs/nosfs.md`](docs/nosfs.md) | Sistema de archivos |
 

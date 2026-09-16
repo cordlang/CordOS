@@ -19,6 +19,10 @@ struct task {
     /* Ring-3 image (0 if this task is kernel-only). Set before READY. */
     u64 user_rip;
     u64 user_rsp;
+    /* Per-process PML4 phys; 0 → kernel aspace (pml4_os). */
+    u64 cr3;
+    /* Per-task anonymous mmap bump (USER_MMAP_BASE..). */
+    u64 mmap_bump;
 };
 
 #define TASK_MAX_OS 16u
@@ -32,6 +36,7 @@ void task_init(void);
 u32 task_create(void (*entry)(void), const char *name);
 /* Like task_create, but stores user_rip/user_rsp before the task is READY. */
 u32 task_create_user(void (*entry)(void), const char *name, u64 rip, u64 rsp);
+void task_kill(u32 pid);
 
 /* Strong defs in task.c — override F5 weak stubs for SYS_YIELD / SYS_GETPID. */
 struct task *task_current(void);

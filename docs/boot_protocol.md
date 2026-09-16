@@ -1,7 +1,19 @@
-# CordOS BIOS boot protocol (Fase 8 MVP)
+# CordOS BIOS boot protocol (Fase 16)
 
-**Status:** experimental. Default development path remains **GRUB** (`make run`).
-BIOS disk boot is available via `make disk` / `make run-bios`.
+**Status:** product path documented. Development ISO (`make` / `.\run-vbox.ps1`)
+still uses **GRUB** for convenience; **BIOS disk boot** is a supported way to
+run CordOS without GRUB.
+
+## Quick start (sin GRUB)
+
+```bash
+make ARCH=x86_64          # kernel
+make mbr                  # Stage1 + Stage2 (nasm)
+make disk                 # build/disk.img
+make run-bios             # QEMU -drive file=build/disk.img
+```
+
+Same desktop/login as the GRUB ISO when Multiboot2 handoff succeeds.
 
 ## Disk layout (`build/disk.img`)
 
@@ -15,7 +27,7 @@ Built by `scripts/mkdisk.sh` (patches stage2 `NOSP` fields with kernel LBA + sec
 
 ## Handoff (compatibility shim)
 
-Stage2 does **not** implement a full Multiboot2 bootloader. For MVP it:
+Stage2 does **not** implement a full Multiboot2 bootloader. It:
 
 1. Collects an E820 memory map (BIOS).
 2. Loads the ELF64 kernel into a low buffer, applies `PT_LOAD` segments.
@@ -46,13 +58,13 @@ Install NASM on Debian/Ubuntu: `sudo apt install nasm`.
 ```text
 make mbr          # build/mbr.bin + build/stage2.bin
 make disk         # build/disk.img (needs kernel + mbr)
-make run-bios     # QEMU boot from disk.img (experimental)
-make run          # GRUB ISO (supported default)
+make run-bios     # QEMU boot from disk.img (documented product path)
+make run          # GRUB ISO (dev default)
 ```
 
-## Limits (MVP)
+## Limits
 
 - Kernel must fit in 256 KiB temporary buffer at `0x10000`.
 - No FAT/GPT; raw LBA packing only.
-- No Multiboot2 modules / framebuffer tags from BIOS path.
+- No Multiboot2 modules / framebuffer tags from BIOS path (VGA/text or later FB probe).
 - A20 via fast gate only; QEMU-oriented.

@@ -42,33 +42,24 @@ static int path_is_blob(const char *path)
     if (path[0] == '/') {
         path++;
     }
-    return path_eq(path, "hello");
+    return path_eq(path, "hello") || path_eq(path, "term");
 }
 
 static const char *path_task_name(const char *path)
 {
+    if (path == NULL) {
+        return "hello";
+    }
+    if (path[0] == '/') {
+        path++;
+    }
+    if (path_eq(path, "term")) {
+        return "term";
+    }
     if (path_is_blob(path)) {
         return "hello";
     }
     return "elf";
-}
-
-static int user_window_busy(u32 except_pid)
-{
-    u32 i;
-
-    for (i = 1; i < TASK_MAX_OS; i++) {
-        if (task_table_os[i].state == TASK_DEAD) {
-            continue;
-        }
-        if (task_table_os[i].pid == except_pid) {
-            continue;
-        }
-        if (task_table_os[i].user_rip != 0) {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 static int user_load_blob(const void *blob, u32 size, u64 *entry, u64 *stack)
@@ -79,56 +70,34 @@ static int user_load_blob(const void *blob, u32 size, u64 *entry, u64 *stack)
     return elf64_load(blob, size, entry, stack);
 }
 
-static int user_load_vfs(const char *path, u64 *entry, u64 *stack)
+static int user_load_into_aspace(const void *blob, u32 size, u64 *entry,
+                                 u64 *stack, u64 *cr3_out)
 {
-    int fd;
-    u32 size;
-    u8 *buf;
-    ssize_t got;
-    ssize_t n;
-    int rc;
+    u64 cr3;
+    u64 old;
 
-    fd = vfs_open(path);
-    if (fd < 0) {
+    if (cr3_out == NULL) {
         return -1;
     }
-    if (vfs_size(fd, &size) < 0 || size == 0 || size > ELF_LOAD_MAX) {
-        vfs_close(fd);
+    cr3 = vmm_aspace_create();
+    if (cr3 == 0) {
+        serial_write("spawn: aspace failed\n");
         return -1;
     }
-    buf = (u8 *)kmalloc(size);
-    if (buf == NULL) {
-        vfs_close(fd);
+    {
+        u64 cur;
+        __asm__ volatile ("mov %%cr3, %0" : "=r"(cur));
+        old = cur;
+    }
+    vmm_switch(cr3);
+    if (user_load_blob(blob, size, entry, stack) != 0) {
+        vmm_switch(old);
+        vmm_aspace_destroy(cr3);
         return -1;
     }
-    got = 0;
-    while ((u32)got < size) {
-        n = vfs_read(fd, buf + got, size - (u32)got);
-        if (n < 0) {
-            kfree(buf);
-            vfs_close(fd);
-            return -1;
-        }
-        if (n == 0) {
-            break;
-        }
-        got += n;
-    }
-    vfs_close(fd);
-    rc = user_load_blob(buf, (u32)got, entry, stack);
-    kfree(buf);
-    return rc;
-}
-
-static int user_load_path(const char *path, u64 *entry, u64 *stack)
-{
-    if (path_is_blob(path)) {
-        u32 elf_size;
-
-        elf_size = (u32)(user_hello_elf_end - user_hello_elf_start);
-        return user_load_blob(user_hello_elf_start, elf_size, entry, stack);
-    }
-    return user_load_vfs(path, entry, stack);
+    vmm_switch(old);
+    *cr3_out = cr3;
+    return 0;
 }
 
 static void user_spawn_task(void)
@@ -147,52 +116,162 @@ u32 user_spawn_elf(const void *blob, u32 size, const char *name)
 {
     u64 entry;
     u64 stack;
+    u64 cr3;
+    u32 pid;
 
-    if (user_window_busy(0)) {
-        serial_write("spawn: user window busy\n");
+    if (user_load_into_aspace(blob, size, &entry, &stack, &cr3) != 0) {
         return 0;
     }
-    if (user_load_blob(blob, size, &entry, &stack) != 0) {
+    pid = task_create_user(user_spawn_task, name != NULL ? name : "elf",
+                           entry, stack);
+    if (pid == 0) {
+        vmm_aspace_destroy(cr3);
         return 0;
     }
-    return task_create_user(user_spawn_task, name != NULL ? name : "elf",
-                            entry, stack);
+    {
+        u32 i;
+        for (i = 0; i < TASK_MAX_OS; i++) {
+            if (task_table_os[i].pid == pid) {
+                task_table_os[i].cr3 = cr3;
+                break;
+            }
+        }
+    }
+    return pid;
 }
 
 u32 user_spawn_path(const char *path)
 {
-    u64 entry;
-    u64 stack;
+    u32 pid;
+    u32 elf_size;
+    const void *blob;
 
-    if (user_window_busy(0)) {
-        serial_write("spawn: user window busy\n");
-        return 0;
+    if (path_is_blob(path)) {
+        const char *p = path;
+        if (p != NULL && p[0] == '/') {
+            p++;
+        }
+        if (p != NULL && path_eq(p, "term")) {
+            extern const u8 user_term_elf_start[];
+            extern const u8 user_term_elf_end[];
+            blob = user_term_elf_start;
+            elf_size = (u32)(user_term_elf_end - user_term_elf_start);
+            return user_spawn_elf(blob, elf_size, "term");
+        }
+        elf_size = (u32)(user_hello_elf_end - user_hello_elf_start);
+        return user_spawn_elf(user_hello_elf_start, elf_size, "hello");
     }
-    if (user_load_path(path, &entry, &stack) != 0) {
-        return 0;
+
+    /* VFS path: load into buffer then aspace. */
+    {
+        int fd;
+        u32 size;
+        u8 *buf;
+        ssize_t got;
+        ssize_t n;
+
+        fd = vfs_open(path);
+        if (fd < 0) {
+            return 0;
+        }
+        if (vfs_size(fd, &size) < 0 || size == 0 || size > ELF_LOAD_MAX) {
+            vfs_close(fd);
+            return 0;
+        }
+        buf = (u8 *)kmalloc(size);
+        if (buf == NULL) {
+            vfs_close(fd);
+            return 0;
+        }
+        got = 0;
+        while ((u32)got < size) {
+            n = vfs_read(fd, buf + got, size - (u32)got);
+            if (n <= 0) {
+                break;
+            }
+            got += n;
+        }
+        vfs_close(fd);
+        pid = user_spawn_elf(buf, (u32)got, path_task_name(path));
+        kfree(buf);
+        return pid;
     }
-    return task_create_user(user_spawn_task, path_task_name(path),
-                            entry, stack);
 }
 
 int user_exec_path(const char *path, u64 *entry_out, u64 *stack_out)
 {
     struct task *t = task_current();
-    u32 except = (t != NULL) ? t->pid : 0;
     u64 entry;
     u64 stack;
+    u64 cr3;
+    u64 old_cr3;
+    u32 elf_size;
+    const void *blob;
+    u8 *buf = NULL;
+    u32 size = 0;
 
-    if (user_window_busy(except)) {
-        serial_write("exec: user window busy\n");
+    if (t == NULL) {
         return -1;
     }
-    if (user_load_path(path, &entry, &stack) != 0) {
-        return -1;
+    old_cr3 = t->cr3;
+
+    if (path_is_blob(path)) {
+        const char *p = path;
+        if (p != NULL && p[0] == '/') {
+            p++;
+        }
+        if (p != NULL && path_eq(p, "term")) {
+            extern const u8 user_term_elf_start[];
+            extern const u8 user_term_elf_end[];
+            blob = user_term_elf_start;
+            elf_size = (u32)(user_term_elf_end - user_term_elf_start);
+        } else {
+            blob = user_hello_elf_start;
+            elf_size = (u32)(user_hello_elf_end - user_hello_elf_start);
+        }
+        if (user_load_into_aspace(blob, elf_size, &entry, &stack, &cr3) != 0) {
+            return -1;
+        }
+    } else {
+        int fd;
+        ssize_t got;
+        ssize_t n;
+
+        fd = vfs_open(path);
+        if (fd < 0) {
+            return -1;
+        }
+        if (vfs_size(fd, &size) < 0 || size == 0 || size > ELF_LOAD_MAX) {
+            vfs_close(fd);
+            return -1;
+        }
+        buf = (u8 *)kmalloc(size);
+        if (buf == NULL) {
+            vfs_close(fd);
+            return -1;
+        }
+        got = 0;
+        while ((u32)got < size) {
+            n = vfs_read(fd, buf + got, size - (u32)got);
+            if (n <= 0) {
+                break;
+            }
+            got += n;
+        }
+        vfs_close(fd);
+        if (user_load_into_aspace(buf, (u32)got, &entry, &stack, &cr3) != 0) {
+            kfree(buf);
+            return -1;
+        }
+        kfree(buf);
     }
-    if (t != NULL) {
-        t->user_rip = entry;
-        t->user_rsp = stack;
+
+    if (old_cr3 != 0 && old_cr3 != cr3 && old_cr3 != vmm_kernel_cr3()) {
+        vmm_aspace_destroy(old_cr3);
     }
+    t->cr3 = cr3;
+    t->user_rip = entry;
+    t->user_rsp = stack;
     if (entry_out != NULL) {
         *entry_out = entry;
     }

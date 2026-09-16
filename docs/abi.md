@@ -61,20 +61,19 @@ mappings start at `0x41000000`. Kernel `.rodata` is no longer a valid
 | # | Name | Prototype | Notes |
 |---|------|-----------|--------|
 | 0 | `exit` | `exit(code)` — `rdi` = code | If `task_current()` is non-NULL, `task_exit()` (TASK_DEAD + schedule). Else halt (`cli; hlt`). |
-| 1 | `write` | `write(fd, buf, len)` | `fd=1` → VGA UTF-8 **and** serial. `fd>=2` → `vfs_write` (whole-file replace at pos 0, max 64 KiB). Else `-1`. Bad pointer → `-1`. |
-| 2 | `read` | `read(fd, buf, len)` | `fd=0` → keyboard UTF-8, blocking `hlt`. `fd>=2` → `vfs_read` (short read / EOF OK). Else `-1`. Bad pointer → `-1`. |
+| 1 | `write` | `write(fd, buf, len)` | `fd=1` → if the task is console-bound (dock Terminal), host scrollback + serial; else VGA UTF-8 + serial. `fd>=2` → `vfs_write`. Else `-1`. |
+| 2 | `read` | `read(fd, buf, len)` | `fd=0` → if console-bound, line-buffered host feed (yields); else keyboard UTF-8 with `hlt`. `fd>=2` → `vfs_read`. Else `-1`. |
 | 3 | `yield` | `yield()` | `task_yield()` (weak no-op if F4 not linked) |
 | 4 | `getpid` | `getpid()` | `task_current()->pid` or `0` |
-| 5 | `mmap` | `mmap(hint, len, prot)` | Anonymous user pages. `PROT_WRITE` → `PAGE_WRITE`; without it the leaf is read-only. `PROT_WRITE|PROT_EXEC` is `-1` (W^X). `hint=0` bump-allocates from `0x41000000`. `len` rounded to 4 KiB, max 16 MiB. Returns VA or `-1`. NX (EFER.NXE) still open. |
+| 5 | `mmap` | `mmap(hint, len, prot)` | Anonymous user pages. `PROT_WRITE` → `PAGE_WRITE`. Without `PROT_EXEC` → `PAGE_NX` (EFER.NXE on). `PROT_WRITE|PROT_EXEC` is `-1` (W^X). Per-task bump from `0x41000000`. Returns VA or `-1`. |
 | 6 | `open` | `open(path)` | Copies a NUL-terminated path, then `vfs_open`. Returns a vfs fd **≥ 2**. `-1` if bad pointer, unterminated path, missing file, or vfs not mounted. |
 | 7 | `close` | `close(fd)` | `vfs_close(fd)` for `fd>=2`. `-1` for console fds 0/1, not mounted, or bad fd. |
-| 8 | `spawn` | `spawn(path)` | Load ELF64 `ET_EXEC` x86_64 via `elf64_load`, create a task, `iretq` into it. `path=NULL` / empty / `"hello"` (optional leading `/`) uses the embedded `user_hello.elf` blob. Else the file is read from VFS. Returns **pid** or `-1`. Shared user window (`0x40000000`): a second live ring-3 image is `-1` (`spawn: user window busy`). |
-| 9 | `exec` | `exec(path)` | Same loader as `spawn`, but replaces the **current** task: `int 0x80` returns into the new `RIP`/`RSP` (CS/SS = user). Kernel `syscall_dispatch` (no interrupt frame) returns `-1`. Path convention matches `spawn`. |
+| 8 | `spawn` | `spawn(path)` | Load ELF64 `ET_EXEC` into a **per-process CR3**, create a task, `iretq` into it. `path` `"hello"` → embedded hello; `"term"` → dock Terminal ELF. Else VFS. Returns **pid** or `-1`. |
+| 9 | `exec` | `exec(path)` | Same loader as `spawn`, replaces the **current** task aspace/`RIP`/`RSP`. |
 
-Console fds `0` (keyboard) and `1` (VGA/serial) are not the vfs table.
-`SYS_OPEN` allocates from fd `2` so those numbers never collide. A CPL3 page
-fault still kills only that task (`page_fault.c`); there is no per-process CR3
-yet.
+Console fds `0`/`1` are not the vfs table. Dock Terminal binds them to a host
+window via `console_*`. CPL3 faults kill only that task. Each user task has
+its own PML4 (`task.cr3`) sharing kernel identity.
 
 ## Limits (this is the ABI as implemented)
 

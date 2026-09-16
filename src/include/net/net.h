@@ -20,6 +20,9 @@ void net_format_ip(u32 ip, char *out, u32 max);
 /* ICMP echo. Returns RTT in milliseconds, or -1 on timeout/error. */
 int net_ping(u32 ip, u32 timeout_ms);
 
+/* Minimal TCP probe: SYN → wait for SYN-ACK. Returns 0 on SYN-ACK. */
+int net_tcp_probe(u32 dst_ip, u16 dst_port);
+
 typedef void (*net_line_fn)(const char *line, void *ctx);
 
 /* Four echoes by default when count is 0. Prints one line at a time. */

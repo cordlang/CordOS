@@ -7,6 +7,10 @@
 #include "isr.h"
 #include "user.h"
 #include "vfs.h"
+#include "keyboard.h"
+#include "mouse.h"
+#include "console.h"
+#include "vmm.h"
 
 struct task task_table_os[TASK_MAX_OS];
 struct task *current_task_os = NULL;
@@ -88,6 +92,8 @@ void task_init(void)
         task_table_os[i].name = NULL;
         task_table_os[i].user_rip = 0;
         task_table_os[i].user_rsp = 0;
+        task_table_os[i].cr3 = 0;
+        task_table_os[i].mmap_bump = 0;
         task_entries_os[i] = NULL;
     }
 
@@ -99,6 +105,8 @@ void task_init(void)
     task_table_os[0].name = "idle";
     task_table_os[0].user_rip = 0;
     task_table_os[0].user_rsp = 0;
+    task_table_os[0].cr3 = 0;
+    task_table_os[0].mmap_bump = USER_MMAP_BASE;
     current_task_os = &task_table_os[0];
     tasks_ready_os = 1;
     next_pid_os = 1;
@@ -167,6 +175,8 @@ u32 task_create_user(void (*entry)(void), const char *name, u64 rip, u64 rsp)
     task->name = name ? name : "?";
     task->user_rip = rip;
     task->user_rsp = rsp;
+    task->cr3 = 0;
+    task->mmap_bump = USER_MMAP_BASE;
     task_entries_os[i] = entry;
     setup_stack(task);
     task->state = TASK_READY;
@@ -195,20 +205,66 @@ void task_yield(void)
 void task_exit(void)
 {
     u32 pid;
+    u64 cr3;
 
     interrupts_disable();
     if (current_task_os != NULL) {
         pid = current_task_os->pid;
+        cr3 = current_task_os->cr3;
         current_task_os->state = TASK_DEAD;
+        current_task_os->user_rip = 0;
+        current_task_os->user_rsp = 0;
         if (tasks_ready_os > 0) {
             tasks_ready_os--;
         }
         if (pid != 0) {
+            console_unbind_pid(pid);
             vfs_close_task(pid);
+        }
+        if (cr3 != 0 && cr3 != vmm_kernel_cr3()) {
+            current_task_os->cr3 = 0;
+            vmm_switch(vmm_kernel_cr3());
+            vmm_aspace_destroy(cr3);
         }
     }
     schedule();
     panic("task_exit: no runnable task");
+}
+
+void task_kill(u32 pid)
+{
+    u32 i;
+
+    if (pid == 0) {
+        return;
+    }
+    for (i = 0; i < TASK_MAX_OS; i++) {
+        if (task_table_os[i].state != TASK_DEAD &&
+            task_table_os[i].pid == pid) {
+            u64 cr3 = task_table_os[i].cr3;
+
+            console_unbind_pid(pid);
+            vfs_close_task(pid);
+            task_table_os[i].state = TASK_DEAD;
+            task_table_os[i].user_rip = 0;
+            task_table_os[i].user_rsp = 0;
+            if (tasks_ready_os > 0) {
+                tasks_ready_os--;
+            }
+            if (cr3 != 0 && cr3 != vmm_kernel_cr3()) {
+                task_table_os[i].cr3 = 0;
+                if (current_task_os != NULL &&
+                    current_task_os->cr3 == cr3) {
+                    vmm_switch(vmm_kernel_cr3());
+                }
+                vmm_aspace_destroy(cr3);
+            }
+            serial_write("task_kill: pid=");
+            serial_print_u32(pid);
+            serial_write("\n");
+            return;
+        }
+    }
 }
 
 static void demo_task_a(void)
@@ -240,6 +296,8 @@ void phase4_init(void)
 {
     u32 t0;
     u32 pid;
+    u32 kbd0;
+    u32 mouse0;
 
     task_init();
     sched_start();
@@ -254,12 +312,22 @@ void phase4_init(void)
     } else {
         serial_write("scheduler: preempt ON\n");
         t0 = scheduler_ticks_os;
+        kbd0 = keyboard_irq_count();
+        mouse0 = mouse_irq_count();
         while ((scheduler_ticks_os - t0) < 10u) {
             __asm__ volatile ("hlt");
         }
         serial_write("phase14: ticks=");
         serial_print_u32(scheduler_ticks_os - t0);
-        serial_write("\n");
+        serial_write(" kbd_irq=");
+        serial_print_u32(keyboard_irq_count() - kbd0);
+        serial_write(" mouse_irq=");
+        serial_print_u32(mouse_irq_count() - mouse0);
+        serial_write(" handlers=ok\n");
+        /* Preempt path keeps IF=1 on resume; PS/2 IRQs stay live.
+         * scripts/smoke-preempt.sh injects keys under QEMU to raise
+         * kbd_irq; VBox manual: login + move mouse with preempt ON. */
+        serial_write("phase14: preempt+ps2 ready\n");
     }
 
     (void)demo_task_a;

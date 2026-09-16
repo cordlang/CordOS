@@ -13,6 +13,7 @@
 static volatile u32 kbd_buffer[KBD_BUFFER_SIZE];
 static volatile u32 kbd_head;
 static volatile u32 kbd_tail;
+static volatile u32 kbd_irq_count_os;
 static bool shift_pressed;
 static bool altgr_pressed;
 static bool e0_prefix;
@@ -99,6 +100,7 @@ static void kbd_drain_output(void)
 
 static void keyboard_irq(struct interrupt_frame *frame)
 {
+    ++kbd_irq_count_os;
     u8 scancode;
     char character = 0;
     u32 codepoint;
@@ -273,6 +275,7 @@ void keyboard_init(void)
 {
     kbd_head = 0;
     kbd_tail = 0;
+    kbd_irq_count_os = 0;
     shift_pressed = false;
     altgr_pressed = false;
     e0_prefix = false;
@@ -321,4 +324,9 @@ bool keyboard_ctrl_down(void)
 bool keyboard_gui_down(void)
 {
     return gui_pressed;
+}
+
+u32 keyboard_irq_count(void)
+{
+    return kbd_irq_count_os;
 }

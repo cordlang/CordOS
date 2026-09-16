@@ -187,7 +187,9 @@ KERNEL64_OBJS := \
 	out/sched.o \
 	out/user.o \
 	out/elf64.o \
+	out/console.o \
 	out/user_hello_blob.o \
+	out/user_term_blob.o \
 	out/switch.o \
 	out/syscall.o \
 	out/syscall_entry.o \
@@ -197,6 +199,7 @@ KERNEL64_OBJS := \
 	out/initrd.o \
 	out/persist.o \
 	out/userdb.o \
+	out/sha256.o \
 	out/shell.o \
 	out/i18n.o \
 	out/i18n_data.o \
@@ -210,6 +213,7 @@ KERNEL64_OBJS := \
 	out/desktop_spot.o \
 	out/desktop_input.o \
 	out/draw.o \
+	out/surface.o \
 	out/compositor.o \
 	out/widget.o \
 	out/metrics.o \
@@ -242,6 +246,7 @@ KERNEL64_OBJS := \
 	out/screenshot.o \
 	out/audio.o \
 	out/usb_msc.o \
+	out/usb_hid.o \
 	out/camera.o \
 	out/power.o \
 	out/ata.o \
@@ -313,6 +318,8 @@ out/user.o: src/proc/user.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/elf64.o: src/proc/elf64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
+out/console.o: src/proc/console.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
 out/syscall.o: src/proc/syscall.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/ipc.o: src/proc/ipc.c $(PUB_HDRS) | build
@@ -342,6 +349,8 @@ out/virtio_net.o: src/drivers/virtio_net.c $(PUB_HDRS) | build
 out/ehci.o: src/drivers/usb/ehci.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/usb_msc.o: src/drivers/usb/msc.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
+out/usb_hid.o: src/drivers/usb/hid.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/camera.o: src/drivers/usb/camera.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
@@ -384,6 +393,8 @@ out/nosfs_disk.o: src/fs/nosfs_disk.c $(PUB_HDRS) | build
 out/persist.o: src/fs/persist.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/userdb.o: src/fs/userdb.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
+out/sha256.o: src/kernel/sha256.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/initrd.o: src/fs/initrd.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
@@ -429,6 +440,8 @@ out/screenshot.o: src/ui/screenshot.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/draw.o: src/ui/gfx/draw.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
+out/surface.o: src/ui/gfx/surface.c $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
 out/compositor.o: src/ui/gfx/compositor.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/metrics.o: src/ui/gfx/metrics.c $(PUB_HDRS) | build
@@ -452,7 +465,7 @@ ICON_SHEETS := assets/icon-library/Files.svg assets/icon-library/Settings.svg \
 	assets/icon-library/Programing.svg assets/icon-library/Arrow.svg
 
 out/icon48.rgba out/icon24.rgba: tools/gen_icons.py $(ICON_SHEETS) | build
-	$(PY) tools/gen_icons.py
+	$(PY) tools/gen_icons.py || $(PY) tools/gen_asset_placeholders.py
 
 out/icons.o: src/ui/gfx/icons.s out/icon48.rgba out/icon24.rgba | build
 	$(CC64) -c src/ui/gfx/icons.s -o $@
@@ -465,7 +478,7 @@ out/brand_logo.rgba out/brand_login.rgba out/brand_name.rgba \
 out/splash.png src/include/ui/brand.h: \
 		tools/gen_brand.py assets/logo/cordos_logo_white.svg \
 		assets/logo/cordos_name_white.svg | build
-	$(PY) tools/gen_brand.py
+	$(PY) tools/gen_brand.py || $(PY) tools/gen_asset_placeholders.py
 
 out/brand.o: src/ui/gfx/brand.s out/brand_logo.rgba out/brand_login.rgba \
 		out/brand_name.rgba | build
@@ -494,14 +507,24 @@ out/user/syscall.o: user/libnos/syscall.S | build
 out/user/test_write.o: user/test_write.c user/libnos/syscall.h | build
 	$(CC64) $(USER_CFLAGS64) -c $< -o $@
 
+out/user/term.o: user/term.c user/libnos/syscall.h | build
+	$(CC64) $(USER_CFLAGS64) -c $< -o $@
+
 out/user_hello.elf: out/user/test_write.o out/user/syscall.o user/hello.ld
 	$(LD64) -nostdlib -m elf_x86_64 -T user/hello.ld --build-id=none -o $@ \
 		out/user/test_write.o out/user/syscall.o
 
+out/user_term.elf: out/user/term.o out/user/syscall.o user/hello.ld
+	$(LD64) -nostdlib -m elf_x86_64 -T user/hello.ld --build-id=none -o $@ \
+		out/user/term.o out/user/syscall.o
+
 out/user_hello_blob.o: src/proc/user_hello_blob.s out/user_hello.elf | build
 	$(CC64) -c src/proc/user_hello_blob.s -o $@
 
-userland: out/user_hello.elf
+out/user_term_blob.o: src/proc/user_term_blob.s out/user_term.elf | build
+	$(CC64) -c src/proc/user_term_blob.s -o $@
+
+userland: out/user_hello.elf out/user_term.elf
 
 check-host: | build
 	gcc -std=c11 -Wall -Wextra -Werror -O2 -fno-builtin \

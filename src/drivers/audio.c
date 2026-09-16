@@ -132,7 +132,7 @@ void audio_init(void)
     s_ac97 = ac97_probe();
     s_hda = pci_find_class(PCI_CLASS_MEDIA, PCI_SUB_HDA, PCI_PROG_ANY, &hda);
     if (s_hda && !s_ac97) {
-        serial_write("audio: HDA present (playback is AC97 / PC speaker)\n");
+        serial_write("audio: HDA present (verbs TBD; playback AC97/PC speaker)\n");
     }
     if (!s_ac97 && !s_hda) {
         serial_write("audio: no codec; PC speaker fallback\n");

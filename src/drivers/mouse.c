@@ -16,6 +16,7 @@ static volatile u32 s_h;
 static volatile u8 s_packet[3];
 static volatile u8 s_index;
 static volatile bool s_ready;
+static volatile u32 s_irq_count;
 static volatile struct mouse_event s_q[MOUSE_Q];
 static volatile u32 s_head;
 static volatile u32 s_tail;
@@ -153,6 +154,7 @@ static void mouse_irq(struct interrupt_frame *frame)
     u8 status;
 
     (void)frame;
+    ++s_irq_count;
     status = inb(KBD_STATUS);
     if ((status & 1u) == 0) {
         return;
@@ -194,6 +196,7 @@ void mouse_init(void)
     (void)mouse_read();
 
     s_ready = true;
+    s_irq_count = 0;
     irq_install_handler(12, mouse_irq);
     pic_clear_mask(2);
     pic_clear_mask(12);
@@ -203,6 +206,11 @@ void mouse_init(void)
 bool mouse_ready(void)
 {
     return s_ready;
+}
+
+u32 mouse_irq_count(void)
+{
+    return s_irq_count;
 }
 
 i32 mouse_x(void)

@@ -1,4 +1,5 @@
 #include "desktop_priv.h"
+#include "console.h"
 
 bool is_double_click(u32 hit)
 {
@@ -759,6 +760,21 @@ void handle_key(u32 key)
     }
     w = &s_win[top];
     if (w->kind != WIN_TERM) {
+        return;
+    }
+    /* Ring-3 term: feed stdin; Esc still closes (win_close kills pid). */
+    if (w->term_pid != 0) {
+        if (key == '\n' || key == '\r') {
+            console_feed_char((u32)top, '\n');
+            return;
+        }
+        if (key == '\b' || key == 127u) {
+            console_feed_char((u32)top, '\b');
+            return;
+        }
+        if (key >= 32u && key <= 0x7Fu && !key_is_special(key)) {
+            console_feed_char((u32)top, (char)key);
+        }
         return;
     }
     if (key == '\n' || key == '\r') {

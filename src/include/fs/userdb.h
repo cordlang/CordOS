@@ -5,7 +5,8 @@
 
 #define USERDB_MAX       8u
 #define USERDB_NAME_MAX  24u
-#define USERDB_PASS_MAX  32u
+/* h2 = "h2" + 16 hex salt + 64 hex dk + NUL */
+#define USERDB_PASS_MAX  83u
 #define USERDB_SLUG_MAX  12u
 
 struct user_rec {

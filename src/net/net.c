@@ -10,9 +10,14 @@
 #define ARP_REQ  1u
 #define ARP_REP  2u
 #define IP_ICMP  1u
+#define IP_TCP   6u
 #define IP_UDP   17u
 #define ICMP_ECHO 8u
 #define ICMP_REPLY 0u
+#define TCP_FIN  0x01u
+#define TCP_SYN  0x02u
+#define TCP_RST  0x04u
+#define TCP_ACK  0x10u
 #define PKT_MAX  1514u
 
 #define DHCP_CLIENT 68u
@@ -39,6 +44,15 @@ static bool arp_ok;
 
 static bool ping_got;
 static u16 ping_want_seq;
+
+static bool tcp_probe_active;
+static bool tcp_got_synack;
+static bool tcp_got_rst;
+static u16 tcp_sport;
+static u16 tcp_dport;
+static u32 tcp_dst_ip;
+static u32 tcp_seq;
+static u32 tcp_peer_seq;
 
 static bool dhcp_got;
 static u32 dhcp_xid;
@@ -410,6 +424,93 @@ static void udp_in(const u8 *ip, const u8 *udp, u16 udplen)
     }
 }
 
+static u16 tcp_cksum(u32 src, u32 dst, const u8 *tcp, u16 tcplen)
+{
+    u32 sum = 0;
+    u16 i;
+
+    sum += (src >> 16) & 0xFFFFu;
+    sum += src & 0xFFFFu;
+    sum += (dst >> 16) & 0xFFFFu;
+    sum += dst & 0xFFFFu;
+    sum += IP_TCP;
+    sum += tcplen;
+    for (i = 0; i + 1u < tcplen; i += 2u) {
+        sum += ((u32)tcp[i] << 8) | (u32)tcp[i + 1u];
+    }
+    if ((tcplen & 1u) != 0u) {
+        sum += (u32)tcp[tcplen - 1u] << 8;
+    }
+    while ((sum >> 16) != 0u) {
+        sum = (sum & 0xFFFFu) + (sum >> 16);
+    }
+    return (u16)~sum;
+}
+
+static void tcp_send(u32 dst, u16 sport, u16 dport, u32 seq, u32 ack,
+                     u8 flags, u16 window)
+{
+    u8 seg[20];
+
+    memset(seg, 0, sizeof(seg));
+    put_u16(seg + 0, sport);
+    put_u16(seg + 2, dport);
+    put_u32(seg + 4, seq);
+    put_u32(seg + 8, ack);
+    seg[12] = 0x50; /* data offset = 5 (20 bytes) */
+    seg[13] = flags;
+    put_u16(seg + 14, window);
+    put_u16(seg + 16, tcp_cksum(ip_addr, dst, seg, 20));
+    ip_send(dst, IP_TCP, seg, 20);
+}
+
+static void tcp_in(const u8 *ip, const u8 *tcp, u16 tcplen)
+{
+    u32 src;
+    u16 sport;
+    u16 dport;
+    u8 flags;
+    char ips[20];
+
+    if (!tcp_probe_active || tcplen < 20u) {
+        return;
+    }
+    src = get_u32(ip + 12);
+    if (src != tcp_dst_ip) {
+        return;
+    }
+    sport = get_u16(tcp + 0);
+    dport = get_u16(tcp + 2);
+    if (sport != tcp_dport || dport != tcp_sport) {
+        return;
+    }
+    flags = tcp[13];
+    if ((flags & TCP_RST) != 0u) {
+        tcp_got_rst = true;
+        serial_write("tcp: rst from ");
+        net_format_ip(src, ips, sizeof(ips));
+        serial_write(ips);
+        serial_write(":");
+        serial_print_u32(sport);
+        serial_write("\n");
+        return;
+    }
+    if ((flags & (TCP_SYN | TCP_ACK)) == (TCP_SYN | TCP_ACK)) {
+        u32 ack = get_u32(tcp + 8);
+
+        if (ack == tcp_seq + 1u) {
+            tcp_peer_seq = get_u32(tcp + 4);
+            tcp_got_synack = true;
+            serial_write("tcp: syn-ack from ");
+            net_format_ip(src, ips, sizeof(ips));
+            serial_write(ips);
+            serial_write(":");
+            serial_print_u32(sport);
+            serial_write("\n");
+        }
+    }
+}
+
 static void ip_in(const u8 *p, u16 len)
 {
     u16 ihl;
@@ -434,6 +535,8 @@ static void ip_in(const u8 *p, u16 len)
         icmp_in(p, total, p + ihl, (u16)(total - ihl));
     } else if (proto == IP_UDP) {
         udp_in(p, p + ihl, (u16)(total - ihl));
+    } else if (proto == IP_TCP && dst == ip_addr) {
+        tcp_in(p, p + ihl, (u16)(total - ihl));
     }
 }
 
@@ -648,6 +751,55 @@ bool net_ensure_up(void)
     }
     net_static_vbox();
     return true;
+}
+
+int net_tcp_probe(u32 dst_ip, u16 dst_port)
+{
+    u32 start;
+    u32 last;
+    int ok = -1;
+
+    if (!net_ensure_up() || dst_ip == 0u || dst_port == 0u) {
+        return -1;
+    }
+
+    tcp_probe_active = true;
+    tcp_got_synack = false;
+    tcp_got_rst = false;
+    tcp_dst_ip = dst_ip;
+    tcp_dport = dst_port;
+    tcp_sport = (u16)(40000u + (time_uptime_ms() & 0x3FFFu));
+    tcp_seq = time_uptime_ms() ^ 0xC0D05E01u;
+    tcp_peer_seq = 0;
+
+    last = 0;
+    start = time_uptime_ms();
+    while ((time_uptime_ms() - start) < 1500u) {
+        if ((time_uptime_ms() - last) >= 400u) {
+            tcp_send(dst_ip, tcp_sport, tcp_dport, tcp_seq, 0, TCP_SYN, 8192u);
+            last = time_uptime_ms();
+        }
+        net_poll();
+        if (tcp_got_synack) {
+            /* Complete handshake briefly, then close. */
+            tcp_send(dst_ip, tcp_sport, tcp_dport, tcp_seq + 1u,
+                     tcp_peer_seq + 1u, (u8)(TCP_ACK | TCP_FIN), 8192u);
+            ok = 0;
+            break;
+        }
+        if (tcp_got_rst) {
+            break;
+        }
+        __asm__ volatile("pause");
+    }
+
+    if (ok != 0 && !tcp_got_rst) {
+        tcp_send(dst_ip, tcp_sport, tcp_dport, tcp_seq, 0, TCP_RST, 0);
+        serial_write("tcp: probe timeout\n");
+    }
+
+    tcp_probe_active = false;
+    return ok;
 }
 
 int net_ping(u32 ip, u32 timeout_ms)

@@ -1,5 +1,54 @@
 #include "desktop_priv.h"
 #include "string.h"
+#include "console.h"
+#include "user.h"
+#include "task.h"
+#include "surface.h"
+
+static void term_clear(struct window *w);
+static void term_push(struct window *w, const char *line);
+
+static void term_host_out(u32 win_id, const char *data, u32 len)
+{
+    struct window *w;
+    char line[TERM_COLS + 1];
+    u32 i;
+    u32 o = 0;
+
+    if (win_id >= MAX_WIN || data == NULL) {
+        return;
+    }
+    w = &s_win[win_id];
+    if (!w->used || w->kind != WIN_TERM) {
+        return;
+    }
+    for (i = 0; i < len; i++) {
+        char c = data[i];
+        if (c == '\x0c') {
+            term_clear(w);
+            o = 0;
+            continue;
+        }
+        if (c == '\n' || o >= TERM_COLS) {
+            line[o] = '\0';
+            if (o > 0 || c == '\n') {
+                term_push(w, line);
+            }
+            o = 0;
+            if (c == '\n') {
+                continue;
+            }
+        }
+        if (c >= 32 || c == '\t') {
+            line[o++] = c;
+        }
+    }
+    if (o > 0) {
+        line[o] = '\0';
+        term_push(w, line);
+    }
+    desktop_redraw();
+}
 
 i32 z_top(void)
 {
@@ -30,6 +79,13 @@ void win_close(u32 id)
 
     if (id >= MAX_WIN) {
         return;
+    }
+    if (s_win[id].used && s_win[id].kind == WIN_TERM &&
+        s_win[id].term_pid != 0) {
+        task_kill(s_win[id].term_pid);
+        console_unbind_win(id);
+        surface_unbind(id);
+        s_win[id].term_pid = 0;
     }
     s_win[id].used = false;
     for (i = 0; i < s_zcount; ++i) {
@@ -309,10 +365,28 @@ i32 win_open(enum win_kind kind)
     }
     w->file_sel = kind == WIN_ACTIVITY ? 0u : 0xFFFFFFFFu;
     w->preview[0] = '\0';
+    w->term_pid = 0;
     term_clear(w);
     if (kind == WIN_TERM) {
+        u32 pid;
+
+        console_set_out(term_host_out);
+        surface_bind((u32)id, w->w, w->h);
         term_push(w, name_os);
         term_push(w, i18n(MSG_TERM_BANNER));
+        pid = user_spawn_path("term");
+        if (pid != 0) {
+            w->term_pid = pid;
+            if (console_bind(pid, (u32)id) != 0) {
+                task_kill(pid);
+                w->term_pid = 0;
+                term_push(w, "(ring3 bind failed; kernel REPL)");
+            } else {
+                term_push(w, "ring3 term pid ok");
+            }
+        } else {
+            term_push(w, "(ring3 spawn failed; kernel REPL)");
+        }
     }
     if (kind == WIN_FILES) {
         files_reload();

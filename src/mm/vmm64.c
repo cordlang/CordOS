@@ -52,8 +52,8 @@ static bool vmm_split_2m(u64 *pd, u32 pd_i)
 {
     u64 old = pd[pd_i];
     u64 phys = old & PDE_2M_MASK;
-    u32 flags = (u32)(old & (PAGE_PRESENT | PAGE_WRITE | PAGE_USER |
-                             PAGE_PWT | PAGE_PCD));
+    u64 flags = old & (PAGE_PRESENT | PAGE_WRITE | PAGE_USER |
+                       PAGE_PWT | PAGE_PCD | PAGE_NX);
     void *frame;
     u64 *pt;
     u32 i;
@@ -110,30 +110,34 @@ static u64 *vmm_walk_to_pt(u64 virtual_addr, bool create, u32 user_flag)
     return pt;
 }
 
-static void vmm_map_2m(u64 addr, u32 flags)
+static void vmm_map_2m(u64 addr, u64 flags)
 {
     u32 pml4_i = (u32)((addr >> 39) & 0x1FFu);
     u32 pdpt_i = (u32)((addr >> 30) & 0x1FFu);
     u32 pd_i = (u32)((addr >> 21) & 0x1FFu);
     u64 *pdpt = vmm_get_or_create(pml4, pml4_i, true, 0);
     u64 *pd = vmm_get_or_create(pdpt, pdpt_i, true, 0);
-
-    pd[pd_i] = (addr & PDE_2M_MASK) | (flags & (PAGE_WRITE | PAGE_USER |
-                                                 PAGE_PWT | PAGE_PCD)) |
+    u64 leaf = (addr & PDE_2M_MASK) |
+               (flags & (PAGE_WRITE | PAGE_USER | PAGE_PWT | PAGE_PCD | PAGE_NX)) |
                PAGE_PRESENT | PAGE_PS;
+
+    pd[pd_i] = leaf;
 }
 
-void vmm_map_page(u64 virtual_addr, u64 physical_addr, u32 flags)
+void vmm_map_page(u64 virtual_addr, u64 physical_addr, u64 flags)
 {
-    u32 user_flag = flags & PAGE_USER;
+    u32 user_flag = (u32)(flags & PAGE_USER);
     u64 *pt = vmm_walk_to_pt(virtual_addr, true, user_flag);
     u32 pt_i = (u32)((virtual_addr >> 12) & 0x1FFu);
+    u64 leaf;
 
     if (pt == NULL) {
         panic("VMM64: no se pudo crear PT");
     }
 
-    pt[pt_i] = (physical_addr & PTE_ADDR_MASK) | (flags & 0xFFFu) | PAGE_PRESENT;
+    leaf = (physical_addr & PTE_ADDR_MASK) |
+           (flags & (0xFFFull | PAGE_NX)) | PAGE_PRESENT;
+    pt[pt_i] = leaf;
     /* Local shootdown. Other cores need IPI once cpu_count_os > 1. */
     __asm__ volatile ("invlpg (%0)" : : "r"(virtual_addr) : "memory");
 }
@@ -261,6 +265,8 @@ void vmm_init(void)
     u64 addr;
     u64 limit = (u64)total_frames_os * PAGE_SIZE;
     void *pml4_page = pmm_alloc_page();
+    u32 eax;
+    u32 edx;
 
     if (pml4_page == NULL) {
         panic("VMM64: no hay frame para PML4");
@@ -269,6 +275,11 @@ void vmm_init(void)
     if (limit == 0) {
         panic("VMM64: total_frames_os es 0");
     }
+
+    /* EFER.NXE (bit 11) so PTE bit 63 (XD) is honored. */
+    __asm__ volatile ("rdmsr" : "=a"(eax), "=d"(edx) : "c"(0xC0000080u));
+    eax |= (1u << 11);
+    __asm__ volatile ("wrmsr" : : "a"(eax), "d"(edx), "c"(0xC0000080u));
 
     pml4 = (u64 *)pml4_page;
     pml4_os = (u64)pml4_page;
@@ -297,17 +308,143 @@ void vmm_init(void)
         : "memory"
     );
 
-    serial_write("VMM64 identity 2MiB OK PML4=");
+    serial_write("VMM64 identity 2MiB NXE OK PML4=");
     serial_print_hex((u32)(pml4_os >> 32));
     serial_print_hex((u32)pml4_os);
     serial_write("\n");
 }
 
-int vmm_map_user_anon(u64 va, u64 len, u32 extra_flags)
+u64 vmm_kernel_cr3(void)
+{
+    return pml4_os;
+}
+
+void vmm_switch(u64 cr3)
+{
+    if (cr3 == 0) {
+        cr3 = pml4_os;
+    }
+    pml4 = (u64 *)cr3;
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(cr3) : "memory");
+}
+
+void vmm_set_active_pml4(u64 cr3)
+{
+    if (cr3 == 0) {
+        cr3 = pml4_os;
+    }
+    pml4 = (u64 *)cr3;
+}
+
+u64 vmm_aspace_create(void)
+{
+    void *page;
+    u64 *npml4;
+    u32 i;
+
+    page = pmm_alloc_page();
+    if (page == NULL) {
+        return 0;
+    }
+    npml4 = (u64 *)page;
+    memset(npml4, 0, PAGE_SIZE);
+    /* Share kernel identity (PML4[0]) and any high-half MMIO slots. */
+    if (pml4_os != 0) {
+        u64 *kpml4 = (u64 *)pml4_os;
+
+        for (i = 0; i < 512u; i++) {
+            if (kpml4[i] & PAGE_PRESENT) {
+                /* User window lives in low half indices for 1–2 GiB;
+                 * share everything except we clear user-only later.
+                 * Share all kernel entries; user maps add their own. */
+                npml4[i] = kpml4[i];
+            }
+        }
+        /* Clear the user image PDPT slot range if distinct — for
+         * simplicity keep shared tables; elf64_unload unmaps user pages
+         * from the *active* aspace before remap. New aspaces start clean
+         * for user VA by zeroing PML4 entries that only had user content.
+         * USER_IMAGE is under PML4[0] (VA < 512GiB), so we must clone
+         * PDPT for user isolation. Minimal: copy PML4 then clone PDPT[1]
+         * (1–2 GiB) empty. */
+        {
+            u64 *kpdpt;
+            void *updpt_page;
+            u64 *updpt;
+
+            if ((npml4[0] & PAGE_PRESENT) != 0) {
+                kpdpt = (u64 *)(npml4[0] & PTE_ADDR_MASK);
+                updpt_page = pmm_alloc_page();
+                if (updpt_page == NULL) {
+                    pmm_free_page(page);
+                    return 0;
+                }
+                updpt = (u64 *)updpt_page;
+                memcpy(updpt, kpdpt, PAGE_SIZE);
+                /* Drop user 1GiB window at PDPT index 1 (VA 0x40000000). */
+                updpt[1] = 0;
+                npml4[0] = ((u64)updpt) | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
+            }
+        }
+    }
+    return (u64)npml4;
+}
+
+void vmm_aspace_destroy(u64 cr3)
+{
+    u64 *npml4;
+    u64 *updpt;
+
+    if (cr3 == 0 || cr3 == pml4_os) {
+        return;
+    }
+    npml4 = (u64 *)cr3;
+    if ((npml4[0] & PAGE_PRESENT) != 0) {
+        updpt = (u64 *)(npml4[0] & PTE_ADDR_MASK);
+        /* Free user PD under PDPT[1] if present (shallow free). */
+        if ((updpt[1] & PAGE_PRESENT) != 0 && (updpt[1] & PAGE_PS) == 0) {
+            u64 *pd = (u64 *)(updpt[1] & PTE_ADDR_MASK);
+            u32 i;
+
+            for (i = 0; i < 512u; i++) {
+                if ((pd[i] & PAGE_PRESENT) != 0 && (pd[i] & PAGE_PS) == 0) {
+                    u64 *pt = (u64 *)(pd[i] & PTE_ADDR_MASK);
+                    u32 j;
+
+                    for (j = 0; j < 512u; j++) {
+                        if ((pt[j] & (PAGE_PRESENT | PAGE_USER)) ==
+                            (PAGE_PRESENT | PAGE_USER)) {
+                            u64 phys = pt[j] & PTE_ADDR_MASK;
+
+                            if (phys != 0) {
+                                pmm_free_page((void *)phys);
+                            }
+                        }
+                    }
+                    pmm_free_page(pt);
+                }
+            }
+            pmm_free_page(pd);
+        }
+        /* Only free cloned PDPT if it differs from kernel. */
+        {
+            u64 *kpml4 = (u64 *)pml4_os;
+            u64 kpdpt = kpml4[0] & PTE_ADDR_MASK;
+            u64 updpt_phys = (u64)updpt;
+
+            if (updpt_phys != kpdpt) {
+                pmm_free_page(updpt);
+            }
+        }
+    }
+    pmm_free_page(npml4);
+}
+
+int vmm_map_user_anon(u64 va, u64 len, u64 extra_flags)
 {
     u64 p;
     u64 done;
-    u32 flags;
+    u64 flags;
     void *frame;
 
     if ((va & ((u64)PAGE_SIZE - 1ull)) != 0 ||
@@ -328,7 +465,8 @@ int vmm_map_user_anon(u64 va, u64 len, u32 extra_flags)
         }
     }
 
-    flags = PAGE_PRESENT | PAGE_USER | (extra_flags & PAGE_WRITE);
+    flags = PAGE_PRESENT | PAGE_USER |
+            (extra_flags & (PAGE_WRITE | PAGE_NX));
     done = 0;
     for (p = va; p < va + len; p += PAGE_SIZE) {
         frame = pmm_alloc_page();

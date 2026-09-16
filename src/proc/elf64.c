@@ -12,6 +12,9 @@
 #define ELF_ET_EXEC     2u
 #define ELF_EM_X86_64   62u
 #define ELF_PT_LOAD     1u
+#define ELF_PF_X        1u
+#define ELF_PF_W        2u
+#define ELF_PF_R        4u
 #define ELF_PH_MAX      16u
 #define ELF_MEM_MAX     ELF_LOAD_MAX
 #define ELF_STACK_PAGES 4u
@@ -173,7 +176,7 @@ int elf64_load(const void *blob, u32 size, u64 *entry_out, u64 *stack_out)
         const struct elf64_phdr *ph;
         u64 map_va;
         u64 map_len;
-        u32 extra;
+        u64 extra;
 
         ph = (const struct elf64_phdr *)(raw + eh->phoff +
                                          (u64)i * sizeof(struct elf64_phdr));
@@ -186,8 +189,16 @@ int elf64_load(const void *blob, u32 size, u64 *entry_out, u64 *stack_out)
 
         map_va = page_down(ph->vaddr);
         map_len = page_span(ph->vaddr, ph->memsz);
+        /* Map writable first so memcpy can fill; then tighten flags. */
         extra = PAGE_WRITE;
-        (void)ph->flags;
+        if ((ph->flags & ELF_PF_X) == 0) {
+            extra |= PAGE_NX;
+        }
+        if ((ph->flags & (ELF_PF_W | ELF_PF_X)) == (ELF_PF_W | ELF_PF_X)) {
+            serial_write("elf: reject W+X PT_LOAD\n");
+            elf64_unload();
+            return -1;
+        }
         if (vmm_map_user_anon(map_va, map_len, extra) != 0) {
             serial_write("elf: map failed (RAM >= 1 GiB?)\n");
             elf64_unload();
@@ -198,11 +209,25 @@ int elf64_load(const void *blob, u32 size, u64 *entry_out, u64 *stack_out)
             return -1;
         }
         memcpy((void *)ph->vaddr, raw + ph->offset, (size_t)ph->filesz);
+        /* Drop write on RX / RO segments (W^X + NX). */
+        if ((ph->flags & ELF_PF_W) == 0) {
+            u64 p;
+            for (p = map_va; p < map_va + map_len; p += PAGE_SIZE) {
+                u64 phys = vmm_get_physical(p) & ~((u64)PAGE_SIZE - 1ull);
+                u64 f = PAGE_PRESENT | PAGE_USER;
+                if ((ph->flags & ELF_PF_X) == 0) {
+                    f |= PAGE_NX;
+                }
+                if (phys != 0) {
+                    vmm_map_page(p, phys, f);
+                }
+            }
+        }
     }
 
     stack_len = (u64)ELF_STACK_PAGES * PAGE_SIZE;
     stack_va = USER_STACK_TOP_ELF - stack_len;
-    if (vmm_map_user_anon(stack_va, stack_len, PAGE_WRITE) != 0) {
+    if (vmm_map_user_anon(stack_va, stack_len, PAGE_WRITE | PAGE_NX) != 0) {
         serial_write("elf: stack map failed\n");
         elf64_unload();
         return -1;

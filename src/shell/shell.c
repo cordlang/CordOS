@@ -240,6 +240,41 @@ static void cmd_net(void)
     net_status_run(shell_net_line, NULL);
 }
 
+static void cmd_tcp(const char *args)
+{
+    char tok[32];
+    const char *p = args;
+    u32 ip = 0;
+    u16 port = 80;
+    int rc;
+
+    if (!shell_next_token(&p, tok, sizeof(tok))) {
+        vga_print("uso: tcp <ip> [port]   ej. tcp 10.0.2.2 80\n");
+        return;
+    }
+    if (!net_parse_ip(tok, &ip)) {
+        vga_print("tcp: bad ip\n");
+        return;
+    }
+    if (shell_next_token(&p, tok, sizeof(tok))) {
+        u32 n = 0;
+        const char *s = tok;
+        while (*s >= '0' && *s <= '9') {
+            n = n * 10u + (u32)(*s - '0');
+            s++;
+        }
+        if (n > 0 && n < 65536u) {
+            port = (u16)n;
+        }
+    }
+    rc = net_tcp_probe(ip, port);
+    if (rc == 0) {
+        vga_print("tcp: syn-ack ok\n");
+    } else {
+        vga_print("tcp: no syn-ack\n");
+    }
+}
+
 static void cmd_lang(const char *args)
 {
     char code[8];
@@ -329,6 +364,8 @@ static void shell_dispatch(char *line)
         cmd_lang(rest);
     } else if (shell_streq(cmd, "ping")) {
         cmd_ping(rest);
+    } else if (shell_streq(cmd, "tcp")) {
+        cmd_tcp(rest);
     } else if (shell_streq(cmd, "net") || shell_streq(cmd, "ifconfig")) {
         cmd_net();
     } else if (shell_streq(cmd, "exit")) {

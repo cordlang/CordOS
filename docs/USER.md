@@ -128,6 +128,27 @@ qemu-system-x86_64 -m 256 -cdrom dist/cordos.iso -vga std -boot order=d \
 
 Deberías ver el selector de idioma (si aplica), el **splash**, el **login** y el **escritorio**.
 
+## Arranque sin GRUB (BIOS / Fase 16)
+
+Camino de producto documentado (además del ISO con GRUB):
+
+```bash
+make ARCH=x86_64
+make mbr
+make disk
+make run-bios
+```
+
+Detalle del protocolo Stage1/Stage2: [`boot_protocol.md`](boot_protocol.md).
+Límite actual: kernel ≤ 256 KiB en el buffer de Stage2.
+
+### Smoke / QA
+
+```bash
+bash scripts/smoke-preempt.sh   # preempt ON + PS/2 handlers (QEMU)
+bash scripts/smoke-usb.sh       # EHCI + MSC + AC97 serial markers
+```
+
 ### Sesión (escritorio gráfico)
 
 Flujo: idioma → splash → **login** → **escritorio** (iconos, ventanas, barra de tareas).
