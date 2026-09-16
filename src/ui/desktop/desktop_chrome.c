@@ -217,18 +217,18 @@ static void draw_desktop_icons(void)
             draw_glass(x, y, w, h > 24u ? h - 24u : h, 18, THEME_GLASS, 64u);
         }
         ix = x + (w > 48u ? (w - 48u) / 2u : 0);
-        iy = y + 10u;
+        iy = y + ui_px(10u);
         draw_icon(ix, iy, 48, icons[i], hot ? THEME_ACCENT : DESK_INK);
-        draw_text_centered(x + w / 2u, y + 68u, i18n(labels[i]), label, 1);
+        draw_text_centered(x + w / 2u, y + ui_px(68u), i18n(labels[i]), label, 1);
     }
 }
 
-static bool dock_app_running(enum win_kind kind)
+bool dock_app_running(enum win_kind kind)
 {
     u32 i;
 
     for (i = 0; i < MAX_WIN; ++i) {
-        if (s_win[i].used && s_win[i].kind == kind) {
+        if (s_win[i].used && !s_win[i].closing && s_win[i].kind == kind) {
             return true;
         }
     }
@@ -253,6 +253,19 @@ static void draw_status(void)
 
 void draw_dock(void)
 {
+    u32 dx;
+    u32 dy;
+    u32 dw;
+    u32 dh;
+
+    dock_geom(&dx, &dy, &dw, &dh);
+    draw_round_fill_hard(dx, dy, dw, dh, THEME_RAD_DOCK > dh / 2u ? dh / 2u
+                                                                   : THEME_RAD_DOCK,
+                         THEME_GLASS, 240u);
+}
+
+void draw_dock_icons(void)
+{
     const enum ui_icon apps[DOCK_APPS] = {
         UI_ICON_LAUNCHER, UI_ICON_FILES, UI_ICON_TERM,
         UI_ICON_SETTINGS, UI_ICON_ABOUT, UI_ICON_ACTIVITY, UI_ICON_CAMERA
@@ -269,8 +282,6 @@ void draw_dock(void)
     bool launcher_hot = (s_hover == HIT_LAUNCHER) || s_menu;
 
     dock_geom(&dx, &dy, &dw, &dh);
-    draw_round_fill_hard(dx, dy, dw, dh, dh / 2u, THEME_GLASS, 240u);
-
     for (i = 0; i < DOCK_APPS; ++i) {
         u32 sx = dock_slot_x(dx, i);
         u32 ix = sx + (DOCK_SLOT > DOCK_ICON ? (DOCK_SLOT - DOCK_ICON) / 2u : 0);
@@ -278,6 +289,7 @@ void draw_dock(void)
         bool hot;
         bool run;
         struct rgb col;
+        u32 lift = 0;
 
         if (i == 0u) {
             hot = launcher_hot;
@@ -287,11 +299,12 @@ void draw_dock(void)
             run = dock_app_running(kinds[i]);
         }
         if (hot) {
-            draw_round_fill(sx + 6u, dy + 8u, DOCK_SLOT - 12u, dh - 16u, 14u,
-                            THEME_HOVER, 170u);
+            lift = DOCK_LIFT;
+            draw_round_fill(sx + 6u, dy + 8u > lift ? dy + 8u - lift : 0,
+                            DOCK_SLOT - 12u, dh - 16u, 14u, THEME_HOVER, 170u);
         }
         col = (i == 0u) ? THEME_ACCENT : (hot ? THEME_ACCENT : THEME_FG);
-        draw_icon(ix, iy, DOCK_ICON, apps[i], col);
+        draw_icon(ix, iy > lift ? iy - lift : 0, DOCK_ICON, apps[i], col);
         if (run) {
             u32 dot = sx + (DOCK_SLOT > 6u ? (DOCK_SLOT - 6u) / 2u : 0);
             draw_round_fill(dot, dy + dh - 11u, 6u, 6u, 3u, THEME_ACCENT, 255u);
@@ -302,6 +315,7 @@ void draw_dock(void)
 void draw_taskbar(void)
 {
     draw_dock();
+    draw_dock_icons();
     draw_status();
 }
 
@@ -347,8 +361,8 @@ static void draw_ctx(void)
         MSG_HOME_ABOUT, MSG_CTX_SHOW_ICONS
     };
     const enum ui_icon icons[CTX_COUNT] = {
-        UI_ICON_ABOUT, UI_ICON_ABOUT, UI_ICON_SETTINGS,
-        UI_ICON_ABOUT, UI_ICON_FILES
+        UI_ICON_WALLPAPER, UI_ICON_WALLPAPER, UI_ICON_SETTINGS,
+        UI_ICON_ABOUT, UI_ICON_EYE
     };
     u32 mx;
     u32 my;
@@ -442,9 +456,8 @@ void desktop_redraw(void)
     }
     if (s_spot_need_xfade && s_spot_fade_from != NULL) {
         s_spot_need_xfade = false;
-        /* Blend the last on-screen frame into this scene so the dim does
-         * not land as a single memcpy wipe on the live LFB. */
-        ui_crossfade_from_n(s_spot_fade_from, 10u);
+        ui_xfade_start(s_spot_fade_from, 160u);
+        return;
     }
     ui_comp_mark_full();
     ui_comp_present();

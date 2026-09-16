@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""Build CordOS icons.
+"""Build CordOS icons from Solar (Iconify) — one family, four styles.
 
-App glyphs come from the Iconsax/Iconly Figma sheets in /icons.
-Power (⏻) and battery states come from Solar (same visual family:
-Linear / Bold / Broken / Bulk-duotone).
-
-48px app icons: flat colored CIRCLE, no sheen.
-24px chrome and battery: white glyph, tinted at draw time.
+48px app icons: flat colored CIRCLE + white glyph (no sheen).
+24px chrome / battery: white glyph, tinted at draw time.
+Power uses a danger plate; batteries stay plain glyphs.
 """
 from __future__ import annotations
 
 import io
-import re
 import urllib.request
 from pathlib import Path
 
@@ -23,84 +19,75 @@ except ImportError:
     cairosvg = None
 
 ROOT = Path(__file__).resolve().parent.parent
-SHEETS = ROOT / "assets" / "icon-library"
 OUT_DIR = ROOT / "assets" / "icons"
-STYLE_DIR = OUT_DIR / "iconsax"
+STYLE_DIR = OUT_DIR / "iconsax"  # keep path for Settings previews
 VENDOR = OUT_DIR / "vendor" / "solar"
 KBUILD = ROOT / "out"
 
 SIZE = 48
 SIZE_SM = 24
-STYLES_IN_COL = 6
 ICONIFY = "https://api.iconify.design"
 
-# Desktop/app icons from the user's Figma sheets. Flat circle color.
-SHEET_ICONS = {
-    "files": ("Files.svg", 0, (245, 186, 74)),
-    "terminal": ("Programing.svg", 16, (42, 50, 62)),
-    "settings": ("Settings.svg", 3, (122, 138, 152)),
-    "about": ("Essetional.svg", 15, (62, 186, 168)),
-    "launcher": ("Grid.svg", 19, (92, 142, 232)),
-    "logout": ("Arrow.svg", 53, (154, 162, 174)),
-}
-
-# Enum order in draw.h
+# Enum order must match src/include/ui/draw.h
 PACK = (
-    ("files", "sheet"),
-    ("terminal", "sheet"),
-    ("settings", "sheet"),
-    ("about", "sheet"),
-    ("power", "solar"),
-    ("launcher", "sheet"),
-    ("logout", "sheet"),
-    ("bat_low", "solar"),
-    ("bat_half", "solar"),
-    ("bat_full", "solar"),
-    ("bat_charge", "solar"),
+    "files",
+    "terminal",
+    "settings",
+    "about",
+    "power",
+    "launcher",
+    "logout",
+    "bat_low",
+    "bat_half",
+    "bat_full",
+    "bat_charge",
+    "activity",
+    "camera",
+    "wallpaper",
+    "eye",
 )
 
 SOLAR_NAME = {
+    "files": "folder-with-files",
+    "terminal": "code-square",
+    "settings": "settings",
+    "about": "info-circle",
     "power": "power",
+    "launcher": "widget-4",
+    "logout": "logout-2",
     "bat_low": "battery-low",
     "bat_half": "battery-half",
     "bat_full": "battery-full",
     "bat_charge": "battery-charge",
+    "activity": "chart",
+    "camera": "camera",
+    "wallpaper": "gallery",
+    "eye": "eye",
 }
 
 PLATE_COLOR = {
+    "files": (245, 186, 74),
+    "terminal": (42, 50, 62),
+    "settings": (122, 138, 152),
+    "about": (62, 186, 168),
     "power": (232, 92, 78),
+    "launcher": (92, 142, 232),
+    "logout": (154, 162, 174),
+    "activity": (75, 154, 255),
+    "camera": (168, 120, 210),
+    "wallpaper": (90, 168, 140),
+    "eye": (122, 138, 152),
 }
+
+PLAIN48 = {"bat_low", "bat_half", "bat_full", "bat_charge"}
 
 # UI order: Linear, Bold, Broken, Bulk
 STYLES = (
-    ("linear", 0, "linear"),
-    ("bold", 1, "bold"),
-    ("broken", 2, "broken"),
-    ("bulk", 4, "bold-duotone"),
+    ("linear", "linear"),
+    ("bold", "bold"),
+    ("broken", "broken"),
+    ("bulk", "bold-duotone"),
 )
-
-
-def frames(svg: str) -> list[tuple[float, float, float, float]]:
-    found = []
-    for m in re.finditer(r"<rect\b([^>]*)>", svg):
-        attrs = m.group(1)
-        if "#7B61FF" not in attrs:
-            continue
-
-        def g(name: str) -> float:
-            mm = re.search(rf'{name}="([^"]+)"', attrs)
-            return float(mm.group(1)) if mm else 0.0
-
-        found.append((g("x"), g("y"), g("width"), g("height")))
-    found.sort(key=lambda t: (round(t[1]), t[0]))
-    return found
-
-
-def raster_svg_file(path: Path) -> Image.Image:
-    if cairosvg is None:
-        raise RuntimeError("cairosvg is required")
-    png = cairosvg.svg2png(url=str(path), dpi=96)
-    return Image.open(io.BytesIO(png)).convert("RGBA")
 
 
 def raster_svg_bytes(data: bytes, px: int) -> Image.Image:
@@ -116,7 +103,7 @@ def fetch_solar(icon: str, suffix: str) -> bytes:
     if path.exists() and path.stat().st_size > 80:
         return path.read_bytes()
     url = f"{ICONIFY}/solar:{icon}-{suffix}.svg?height=256"
-    req = urllib.request.Request(url, headers={"User-Agent": "CordOS-icon-gen/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "CordOS-icon-gen/3.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         data = resp.read()
     if b"<svg" not in data[:80]:
@@ -127,8 +114,6 @@ def fetch_solar(icon: str, suffix: str) -> bytes:
 
 def is_bg(r: int, g: int, b: int, a: int) -> bool:
     if a < 10:
-        return True
-    if abs(r - 0x7B) + abs(g - 0x61) + abs(b - 0xFF) < 48:
         return True
     if r >= 236 and g >= 236 and b >= 236:
         return True
@@ -184,21 +169,7 @@ def to_white_glyph(img: Image.Image) -> Image.Image:
     return out
 
 
-def crop_style_cell(
-    img: Image.Image, col: tuple[float, float, float, float], style_row: int
-) -> Image.Image:
-    x, y, w, h = col
-    inset = 4.0
-    cell_h = h / float(STYLES_IN_COL)
-    x0 = x + inset
-    x1 = x + w - inset
-    y0 = y + style_row * cell_h + 2.0
-    y1 = y + (style_row + 1) * cell_h - 2.0
-    return img.crop((int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1))))
-
-
 def circle_plate(size: int, color) -> Image.Image:
-    """Flat disk, 4x oversampled. No gradient, no sheen."""
     hi = size * 4
     img = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
     ImageDraw.Draw(img).ellipse(
@@ -242,17 +213,6 @@ def main() -> None:
     STYLE_DIR.mkdir(parents=True, exist_ok=True)
     KBUILD.mkdir(parents=True, exist_ok=True)
 
-    needed_sheets = sorted({SHEET_ICONS[n][0] for n, kind in PACK if kind == "sheet"})
-    rasters: dict[str, Image.Image] = {}
-    cols: dict[str, list] = {}
-    for name in needed_sheets:
-        path = SHEETS / name
-        print("raster", name)
-        svg = path.read_text(encoding="utf-8")
-        rasters[name] = raster_svg_file(path)
-        cols[name] = frames(svg)
-        print(" ", name, "size", rasters[name].size, "cols", len(cols[name]))
-
     blob48 = bytearray()
     blob24 = bytearray()
     preview = Image.new(
@@ -261,30 +221,20 @@ def main() -> None:
         (16, 18, 22, 255),
     )
 
-    for si, (style_name, style_row, solar_sfx) in enumerate(STYLES):
+    for si, (style_name, solar_sfx) in enumerate(STYLES):
         dest = STYLE_DIR / style_name
         dest.mkdir(parents=True, exist_ok=True)
-        for pi, (name, kind) in enumerate(PACK):
-            if kind == "sheet":
-                sheet, col_i, color = SHEET_ICONS[name]
-                if col_i >= len(cols[sheet]):
-                    raise RuntimeError(
-                        f"{sheet}: column {col_i} missing (n={len(cols[sheet])})"
-                    )
-                cell = crop_style_cell(rasters[sheet], cols[sheet][col_i], style_row)
-                glyph = to_white_glyph(cell)
-                app = compose_app_icon(glyph, color)
+        for pi, name in enumerate(PACK):
+            solar = SOLAR_NAME[name]
+            print(f"  fetch {solar}-{solar_sfx}")
+            data = fetch_solar(solar, solar_sfx)
+            raw = raster_svg_bytes(data, 160)
+            glyph = to_white_glyph(raw)
+            if name in PLAIN48:
+                app = compose_plain48(glyph)
             else:
-                solar = SOLAR_NAME[name]
-                print("  fetch", solar, solar_sfx)
-                data = fetch_solar(solar, solar_sfx)
-                raw = raster_svg_bytes(data, 160)
-                glyph = to_white_glyph(raw)
-                color = PLATE_COLOR.get(name)
-                if color is not None:
-                    app = compose_app_icon(glyph, color)
-                else:
-                    app = compose_plain48(glyph)
+                color = PLATE_COLOR.get(name, (122, 138, 152))
+                app = compose_app_icon(glyph, color)
             chrome = compose_chrome(glyph)
             blob48.extend(rgba_bytes(app))
             blob24.extend(rgba_bytes(chrome))
@@ -310,13 +260,20 @@ def main() -> None:
 
     (OUT_DIR / "README.md").write_text(
         "# CordOS icons\n\n"
-        "App icons: Iconsax/Iconly sheets, flat round plates (no sheen).\n"
-        "Power is the ⏻ mark, not a battery. Battery glyphs are status-only\n"
-        "(dock charge: low / half / full / charging).\n"
+        "App icons: Solar (Iconify), flat round plates (no sheen).\n"
+        "One family for apps, power, battery, activity, camera, wallpaper, eye.\n"
+        "Power is the power mark, not a battery. Battery glyphs are status-only.\n"
         "Four styles in Settings: Linear, Bold, Broken, Bulk.\n",
         encoding="utf-8",
     )
-    print("wrote", KBUILD / "icon48.rgba", len(blob48), "and", KBUILD / "icon24.rgba", len(blob24))
+    print(
+        "wrote",
+        KBUILD / "icon48.rgba",
+        len(blob48),
+        "and",
+        KBUILD / "icon24.rgba",
+        len(blob24),
+    )
     print("preview", STYLE_DIR / "preview.png")
 
 

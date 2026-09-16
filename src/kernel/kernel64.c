@@ -1,4 +1,3 @@
-#include "brand.h"
 #include "compositor.h"
 #include "config.h"
 #include "draw.h"
@@ -76,10 +75,11 @@ void kmain64(void *mb2_addr)
     fb_init(mb2_addr);
     if (fb_available()) {
         mouse_set_bounds(fb_width(), fb_height());
-        draw_boot_splash(8u);
         draw_quality_init();
         ui_comp_init();
-        draw_boot_splash(24u);
+        /* One continuous splash — do not paint a partial bar before begin. */
+        session_splash_begin();
+        session_splash_stage(0);
     }
 
     lang_from_cmdline = lang_try_cmdline(mb2_addr);
@@ -89,16 +89,27 @@ void kmain64(void *mb2_addr)
     phase9_init();
     phase6_init();
     userdb_load();
+    if (fb_available()) {
+        session_splash_stage(1);
+    }
 
     /* Scheduler before interactive UI so preempt+PS/2 stay live in VBox/QEMU. */
-    session_splash_begin();
-    session_splash_stage(0);
-    session_splash_stage(1);
-    session_splash_stage(2);
-    session_splash_stage(3);
     phase4_init();
+    if (fb_available()) {
+        session_splash_stage(2);
+    }
     phase10_init();
-    session_splash_finish();
+    if (fb_available()) {
+        session_splash_stage(3);
+        session_splash_finish();
+    } else {
+        session_splash_begin();
+        session_splash_stage(0);
+        session_splash_stage(1);
+        session_splash_stage(2);
+        session_splash_stage(3);
+        session_splash_finish();
+    }
 
     if (userdb_count() == 0u) {
         if (fb_available()) {

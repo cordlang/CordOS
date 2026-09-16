@@ -7,13 +7,12 @@
 
 static void term_clear(struct window *w);
 static void term_push(struct window *w, const char *line);
+static bool s_term_dirty;
 
 static void term_host_out(u32 win_id, const char *data, u32 len)
 {
     struct window *w;
-    char line[TERM_COLS + 1];
     u32 i;
-    u32 o = 0;
 
     if (win_id >= MAX_WIN || data == NULL) {
         return;
@@ -26,28 +25,73 @@ static void term_host_out(u32 win_id, const char *data, u32 len)
         char c = data[i];
         if (c == '\x0c') {
             term_clear(w);
-            o = 0;
+            w->term_partial_len = 0;
+            w->term_partial[0] = '\0';
             continue;
         }
-        if (c == '\n' || o >= TERM_COLS) {
-            line[o] = '\0';
-            if (o > 0 || c == '\n') {
-                term_push(w, line);
-            }
-            o = 0;
-            if (c == '\n') {
-                continue;
-            }
+        if (c == '\r') {
+            continue;
+        }
+        if (c == '\n') {
+            w->term_partial[w->term_partial_len] = '\0';
+            term_push(w, w->term_partial);
+            w->term_partial_len = 0;
+            w->term_partial[0] = '\0';
+            continue;
         }
         if (c >= 32 || c == '\t') {
-            line[o++] = c;
+            if (w->term_partial_len + 1u < TERM_COLS) {
+                w->term_partial[w->term_partial_len++] = c;
+                w->term_partial[w->term_partial_len] = '\0';
+            } else {
+                w->term_partial[w->term_partial_len] = '\0';
+                term_push(w, w->term_partial);
+                w->term_partial_len = 0;
+                w->term_partial[0] = '\0';
+                w->term_partial[w->term_partial_len++] = c;
+                w->term_partial[w->term_partial_len] = '\0';
+            }
         }
     }
-    if (o > 0) {
-        line[o] = '\0';
-        term_push(w, line);
+    /* Defer paint to the desktop loop — nested full presents flicker. */
+    s_term_dirty = true;
+}
+
+bool term_consume_dirty(void)
+{
+    bool d = s_term_dirty;
+    s_term_dirty = false;
+    return d;
+}
+
+void term_commit_echo(u32 win_id)
+{
+    struct window *w;
+    char line[TERM_COLS + 4];
+    u32 n = 0;
+    u32 j = 0;
+
+    if (win_id >= MAX_WIN) {
+        return;
     }
-    desktop_redraw();
+    w = &s_win[win_id];
+    if (!w->used || w->kind != WIN_TERM) {
+        return;
+    }
+    while (n < TERM_COLS && w->term_partial[n] != '\0') {
+        line[n] = w->term_partial[n];
+        n++;
+    }
+    while (n < TERM_COLS && w->term_input[j] != '\0') {
+        line[n++] = w->term_input[j++];
+    }
+    line[n] = '\0';
+    term_push(w, line);
+    w->term_partial_len = 0;
+    w->term_partial[0] = '\0';
+    w->term_len = 0;
+    w->term_input[0] = '\0';
+    s_term_dirty = true;
 }
 
 i32 z_top(void)
@@ -88,6 +132,8 @@ void win_close(u32 id)
         s_win[id].term_pid = 0;
     }
     s_win[id].used = false;
+    s_win[id].closing = false;
+    s_win[id].open_t = 0;
     for (i = 0; i < s_zcount; ++i) {
         if (s_z[i] != id) {
             s_z[o++] = s_z[i];
@@ -99,6 +145,20 @@ void win_close(u32 id)
     }
 }
 
+void win_request_close(u32 id)
+{
+    if (id >= MAX_WIN || !s_win[id].used) {
+        return;
+    }
+    if (s_win[id].closing) {
+        return;
+    }
+    s_win[id].closing = true;
+    if (s_win[id].open_t > 240u) {
+        s_win[id].open_t = 240u;
+    }
+}
+
 static void term_clear(struct window *w)
 {
     u32 i;
@@ -106,6 +166,8 @@ static void term_clear(struct window *w)
     w->term_count = 0;
     w->term_len = 0;
     w->term_input[0] = '\0';
+    w->term_partial_len = 0;
+    w->term_partial[0] = '\0';
     for (i = 0; i < TERM_ROWS; ++i) {
         w->term_lines[i][0] = '\0';
     }
@@ -220,7 +282,7 @@ static void term_net_line(const char *line, void *ctx)
         return;
     }
     term_push(tw, line);
-    desktop_redraw();
+    s_term_dirty = true;
 }
 
 void term_exec(struct window *w)
@@ -323,6 +385,9 @@ i32 win_open(enum win_kind kind)
 
     for (i = 0; i < MAX_WIN; ++i) {
         if (s_win[i].used && s_win[i].kind == kind && kind != WIN_TERM) {
+            s_win[i].rest_y = s_win[i].y;
+            s_win[i].open_t = 255u;
+            s_win[i].closing = false;
             z_raise(i);
             return (i32)i;
         }
@@ -337,19 +402,22 @@ i32 win_open(enum win_kind kind)
 
     w = &s_win[id];
     w->used = true;
+    w->closing = false;
+    w->open_t = 0;
     w->kind = kind;
-    w->w = kind == WIN_POWER ? 440u : (kind == WIN_ACTIVITY ? 1040u : 760u);
+    w->w = kind == WIN_POWER ? ui_px(440u)
+                             : (kind == WIN_ACTIVITY ? ui_px(1040u) : ui_px(760u));
     if (kind == WIN_POWER) {
-        w->h = 280u;
+        w->h = ui_px(280u);
     } else if (kind == WIN_SETTINGS) {
-        w->h = 720u;
+        w->h = ui_px(720u);
     } else if (kind == WIN_ACTIVITY) {
-        w->h = 640u;
+        w->h = ui_px(640u);
     } else if (kind == WIN_CAMERA) {
-        w->h = 480u;
-        w->w = 640u;
+        w->h = ui_px(480u);
+        w->w = ui_px(640u);
     } else {
-        w->h = 520u;
+        w->h = ui_px(520u);
     }
     if (w->w + 80u > screen_w) {
         w->w = screen_w > 40u ? screen_w - 40u : screen_w;
@@ -357,15 +425,18 @@ i32 win_open(enum win_kind kind)
     if (w->h + DOCK_H + 56u > screen_h) {
         w->h = screen_h > DOCK_H + 56u ? screen_h - DOCK_H - 56u : 120u;
     }
-    w->x = (i32)(120u + (u32)id * 36u);
-    w->y = (i32)(64u + (u32)id * 32u);
+    w->x = (i32)(ui_px(120u) + (u32)id * ui_px(36u));
+    w->rest_y = (i32)(ui_px(64u) + (u32)id * ui_px(32u));
     if (kind == WIN_POWER) {
         w->x = (i32)((screen_w - w->w) / 2u);
-        w->y = (i32)((screen_h - DOCK_H - DOCK_M - w->h) / 2u);
+        w->rest_y = (i32)((screen_h - DOCK_H - DOCK_M - w->h) / 2u);
     }
+    w->y = w->rest_y + (i32)WIN_LIFT;
     w->file_sel = kind == WIN_ACTIVITY ? 0u : 0xFFFFFFFFu;
     w->preview[0] = '\0';
     w->term_pid = 0;
+    w->term_partial_len = 0;
+    w->term_partial[0] = '\0';
     term_clear(w);
     if (kind == WIN_TERM) {
         u32 pid;
@@ -1055,12 +1126,29 @@ static void draw_win_body(struct window *w, u32 id)
             py += FONT_LINE;
         }
         {
-            char prompt[TERM_COLS + 4];
-            prompt[0] = '>';
-            prompt[1] = ' ';
-            copy_n(prompt + 2, TERM_COLS - 1u, w->term_input);
-            draw_text_clip(bx + 12, py, max_x, prompt, THEME_ACCENT, 1);
-            fb_fill_rect(bx + 12u + draw_text_width(prompt, 1), py, 2,
+            char live[TERM_COLS + 4];
+            u32 n = 0;
+
+            if (w->term_pid != 0) {
+                /* stdout partial (e.g. "> ") + local typed echo */
+                while (n < TERM_COLS && w->term_partial[n] != '\0') {
+                    live[n] = w->term_partial[n];
+                    n++;
+                }
+                {
+                    u32 j = 0;
+                    while (n < TERM_COLS && w->term_input[j] != '\0') {
+                        live[n++] = w->term_input[j++];
+                    }
+                }
+                live[n] = '\0';
+            } else {
+                live[0] = '>';
+                live[1] = ' ';
+                copy_n(live + 2, TERM_COLS - 1u, w->term_input);
+            }
+            draw_text_clip(bx + 12, py, max_x, live, THEME_ACCENT, 1);
+            fb_fill_rect(bx + 12u + draw_text_width(live, 1), py, 2,
                          FONT_HEIGHT > 8u ? FONT_HEIGHT - 8u : FONT_HEIGHT,
                          THEME_ACCENT.r, THEME_ACCENT.g, THEME_ACCENT.b);
         }
@@ -1200,15 +1288,16 @@ void clamp_win(struct window *w)
     if (w->x < 0) {
         w->x = 0;
     }
-    if (w->y < 0) {
-        w->y = 0;
+    if (w->rest_y < 0) {
+        w->rest_y = 0;
     }
     if ((u32)w->x + 48u > screen_w) {
         w->x = (i32)(screen_w > 48u ? screen_w - 48u : 0);
     }
-    if ((u32)w->y + TITLE_H + DOCK_H + DOCK_M + 8u > screen_h) {
-        w->y = (i32)(screen_h - DOCK_H - DOCK_M - TITLE_H - 8u);
+    if ((u32)w->rest_y + TITLE_H + DOCK_H + DOCK_M + 8u > screen_h) {
+        w->rest_y = (i32)(screen_h - DOCK_H - DOCK_M - TITLE_H - 8u);
     }
+    w->y = w->rest_y;
 }
 
 void paint_windows(void)
@@ -1220,16 +1309,70 @@ void paint_windows(void)
         struct window *w = &s_win[id];
         bool focused;
         bool close_hot;
+        u8 t;
+        i32 lift;
+        i32 py;
 
         if (!w->used) {
             continue;
         }
         clamp_win(w);
+        t = ui_ease_out_cubic(w->open_t);
+        lift = (i32)(((255u - (u32)t) * WIN_LIFT) / 255u);
+        py = w->rest_y + lift;
+        if (py < 0) {
+            py = 0;
+        }
+        w->y = py;
         focused = (z_top() == (i32)id);
         close_hot = (s_hover == HIT_CLOSE + id);
-        draw_window_frame((u32)w->x, (u32)w->y, w->w, w->h,
+        draw_window_frame((u32)w->x, (u32)py, w->w, w->h,
                           win_title(w->kind), win_icon(w->kind), focused,
                           close_hot);
-        draw_win_body(w, id);
+        if (t > 40u) {
+            draw_win_body(w, id);
+        }
     }
+}
+
+bool desktop_motion_tick(u32 dt_ms)
+{
+    u32 i;
+    bool busy = false;
+    u32 step;
+
+    if (dt_ms == 0u) {
+        dt_ms = 16u;
+    }
+    step = (255u * dt_ms + WIN_OPEN_MS - 1u) / WIN_OPEN_MS;
+    if (step == 0u) {
+        step = 1u;
+    }
+    if (step > 32u) {
+        step = 32u;
+    }
+    for (i = 0; i < MAX_WIN; ++i) {
+        if (!s_win[i].used) {
+            continue;
+        }
+        if (s_win[i].closing) {
+            if (s_win[i].open_t > step) {
+                s_win[i].open_t = (u8)(s_win[i].open_t - step);
+                busy = true;
+            } else {
+                win_close(i);
+                busy = true;
+            }
+        } else if (s_win[i].open_t < 255u) {
+            u32 next = (u32)s_win[i].open_t + step;
+            if (next > 255u) {
+                next = 255u;
+            }
+            s_win[i].open_t = (u8)next;
+            if (s_win[i].open_t < 255u) {
+                busy = true;
+            }
+        }
+    }
+    return busy;
 }

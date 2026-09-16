@@ -186,6 +186,14 @@ i64 console_read(u32 pid, char *buf, u64 len)
         }
         buf[got++] = c->in_ring[c->in_tail];
         c->in_tail = (c->in_tail + 1u) % CON_IN_CAP;
+        if (buf[got - 1u] == '\b' || buf[got - 1u] == 127) {
+            if (got >= 2u) {
+                got -= 2u;
+            } else {
+                got = 0;
+            }
+            continue;
+        }
         /* Line-buffered: stop after newline so REPL can parse. */
         if (buf[got - 1u] == '\n') {
             break;

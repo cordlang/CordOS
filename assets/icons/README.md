@@ -1,6 +1,6 @@
 # CordOS icons
 
-App icons: Iconsax/Iconly sheets, flat round plates (no sheen).
-Power is the ⏻ mark, not a battery. Battery glyphs are status-only
-(dock charge: low / half / full / charging).
+App icons: Solar (Iconify), flat round plates (no sheen).
+One family for apps, power, battery, activity, camera, wallpaper, eye.
+Power is the power mark, not a battery. Battery glyphs are status-only.
 Four styles in Settings: Linear, Bold, Broken, Bulk.

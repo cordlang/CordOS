@@ -1,20 +1,17 @@
-# Arranca dist\cordos.iso en VirtualBox (app de escritorio).
-# Requisitos: ISO compilada (`make` en WSL) y VirtualBox instalado en Windows.
+# Arranca CordOS en VirtualBox (app de escritorio).
+# Rutas canónicas (una sola):
+#   dist\cordos.iso   — ISO de producto (make copia aquí)
+#   out\persist.vdi   — disco AHCI persistente del guest
+# Requisitos: ISO compilada (`make` en WSL) y VirtualBox en Windows.
 
 $ErrorActionPreference = "Stop"
 
 $VmName = "CordOS"
-$DistIsoPath = Join-Path $PSScriptRoot "dist\cordos.iso"
-$IsoPath = $DistIsoPath
-if (-not (Test-Path -LiteralPath $IsoPath)) {
-    $IsoPath = Join-Path $PSScriptRoot "out\cordos.iso"
-}
-if (-not (Test-Path -LiteralPath $IsoPath)) {
-    $IsoPath = Join-Path $PSScriptRoot "kbuild\cordos.iso"
-}
-if (-not (Test-Path -LiteralPath $IsoPath)) {
-    $IsoPath = Join-Path $PSScriptRoot "build\cordos.iso"
-}
+$DistDir = Join-Path $PSScriptRoot "dist"
+$OutDir = Join-Path $PSScriptRoot "out"
+$IsoPath = Join-Path $DistDir "cordos.iso"
+$PersistImg = Join-Path $OutDir "persist.img"
+$PersistVdi = Join-Path $OutDir "persist.vdi"
 
 function Find-VBoxManage {
     $candidates = @()
@@ -64,6 +61,12 @@ function Invoke-VBoxSoft {
     }
 }
 
+function Normalize-VBoxPath {
+    param([string]$Raw)
+    if (-not $Raw -or $Raw -eq "none") { return $null }
+    return ($Raw.Trim('"') -replace '\\\\', '\')
+}
+
 function Get-SataControllerName {
     param([string[]]$Info)
     $names = @{}
@@ -94,16 +97,54 @@ function Get-StorageSlot {
     return "none"
 }
 
-function Ensure-PersistHdd {
-    # VirtualBox SATA is a stand-in for the PC's internal HDD/SSD.
-    # The kernel finds it via AHCI, same as a real machine — not a VBox-only trick.
-    $outDir = Join-Path $PSScriptRoot "out"
-    if (-not (Test-Path -LiteralPath $outDir)) {
-        New-Item -ItemType Directory -Path $outDir | Out-Null
+function Get-StorageSlotUuid {
+    param([string[]]$Info, [string]$Ctl, [int]$Port, [int]$Device)
+    $want = "$Ctl-ImageUUID-$Port-$Device"
+    foreach ($line in $Info) {
+        if ($line -match ('^"' + [regex]::Escape($want) + '"="(.*)"$')) {
+            return $Matches[1].Trim('"')
+        }
     }
-    $img = Join-Path $outDir "persist.img"
-    $vdi = Join-Path $outDir "persist.vdi"
+    return $null
+}
 
+function Ensure-PersistVdiFile {
+    if (-not (Test-Path -LiteralPath $OutDir)) {
+        New-Item -ItemType Directory -Path $OutDir | Out-Null
+    }
+    if (Test-Path -LiteralPath $PersistVdi) {
+        return
+    }
+    if (-not (Test-Path -LiteralPath $PersistImg)) {
+        $fs = [System.IO.File]::Open($PersistImg, [System.IO.FileMode]::Create,
+                                     [System.IO.FileAccess]::Write)
+        $fs.SetLength(16MB)
+        $fs.Close()
+        Write-Host "Creado out\persist.img (16 MiB)"
+    }
+    Invoke-VBox -VArgs @("convertfromraw", $PersistImg, $PersistVdi, "--format", "VDI")
+    Write-Host "Creado out\persist.vdi"
+}
+
+function Detach-SataDisk {
+    param([string]$Sata, [string]$PathOrUuid)
+    Invoke-VBoxSoft -VArgs @(
+        "storageattach", $VmName,
+        "--storagectl", $Sata,
+        "--port", "0",
+        "--device", "0",
+        "--medium", "none"
+    )
+    # Nunca --delete: borra el .vdi del disco y luego storageattach falla.
+    if ($PathOrUuid) {
+        Invoke-VBoxSoft -VArgs @("closemedium", "disk", $PathOrUuid)
+    }
+}
+
+function Ensure-PersistHdd {
+    # VirtualBox SATA = AHCI HDD interno. Siempre out\persist.vdi.
+    # Cada arranque: desengancha, limpia UUID del registro (sin borrar el
+    # fichero), asegura que el VDI exista, y vuelve a montar.
     $info = @(& $script:VBoxManage showvminfo $VmName --machinereadable)
     $sata = Get-SataControllerName $info
     if (-not $sata) {
@@ -120,48 +161,30 @@ function Ensure-PersistHdd {
         $info = @(& $script:VBoxManage showvminfo $VmName --machinereadable)
     }
 
-    $sata00 = Get-StorageSlot $info $sata 0 0
-    if ($sata00 -and $sata00 -ne "none") {
-        Write-Host "Disco del sistema (SATA 0 / AHCI): $sata00"
-        $ide10 = Get-StorageSlot $info "IDE" 1 0
-        if ($ide10 -and $ide10 -ne "none") {
-            Write-Host "Quitando HDD extra de IDE 1:0 (el sistema vive en SATA)"
-            Invoke-VBoxSoft -VArgs @(
-                "storageattach", $VmName,
-                "--storagectl", "IDE",
-                "--port", "1",
-                "--device", "0",
-                "--medium", "none"
-            )
-        }
-        return
+    $slot = Normalize-VBoxPath (Get-StorageSlot $info $sata 0 0)
+    $slotUuid = Get-StorageSlotUuid $info $sata 0 0
+    if ($slot -or $slotUuid) {
+        Write-Host "Limpiando SATA 0 (slot=$slot uuid=$slotUuid)..."
+        Detach-SataDisk -Sata $sata -PathOrUuid $(if ($slotUuid) { $slotUuid } else { $slot })
     }
+    Invoke-VBoxSoft -VArgs @("closemedium", "disk", $PersistVdi)
 
-    $medium = $null
-    $ide10 = Get-StorageSlot $info "IDE" 1 0
-    if ($ide10 -and $ide10 -ne "none") {
-        Write-Host "Moviendo disco de IDE 1:0 a SATA (como un SSD interno)..."
-        Invoke-VBox -VArgs @(
+    # Quitar HDD fantasma en IDE 1:0 si quedó de migraciones viejas.
+    $info = @(& $script:VBoxManage showvminfo $VmName --machinereadable)
+    $ide10 = Normalize-VBoxPath (Get-StorageSlot $info "IDE" 1 0)
+    if ($ide10) {
+        Write-Host "Quitando HDD extra de IDE 1:0"
+        Invoke-VBoxSoft -VArgs @(
             "storageattach", $VmName,
             "--storagectl", "IDE",
             "--port", "1",
             "--device", "0",
             "--medium", "none"
         )
-        $medium = $ide10
-    } else {
-        if (-not (Test-Path -LiteralPath $vdi)) {
-            if (-not (Test-Path -LiteralPath $img)) {
-                $fs = [System.IO.File]::Open($img, [System.IO.FileMode]::Create,
-                                             [System.IO.FileAccess]::Write)
-                $fs.SetLength(16MB)
-                $fs.Close()
-                Write-Host "Creado persist.img (16 MiB)"
-            }
-            Invoke-VBox -VArgs @("convertfromraw", $img, $vdi, "--format", "VDI")
-        }
-        $medium = $vdi
     }
+
+    # Tras closemedium el fichero debe seguir; si falta (p.ej. clean), créalo.
+    Ensure-PersistVdiFile
 
     Invoke-VBox -VArgs @(
         "storageattach", $VmName,
@@ -169,16 +192,29 @@ function Ensure-PersistHdd {
         "--port", "0",
         "--device", "0",
         "--type", "hdd",
-        "--medium", $medium
+        "--medium", $PersistVdi
     )
-    Write-Host "Montando disco del sistema: $medium (SATA 0 / AHCI)"
+    Write-Host "Montando disco del sistema: $PersistVdi (SATA 0 / AHCI)"
 }
 
-if (-not (Test-Path -LiteralPath $IsoPath)) {
-    Write-Host "No esta la ISO: $IsoPath"
-    Write-Host "Compilala primero en WSL:"
-    Write-Host "  wsl -d Ubuntu -- bash -lc 'cd /mnt/d/os && make ARCH=x86_64'"
-    exit 1
+function Ensure-ProductIso {
+    # Una sola ruta de producto: dist\cordos.iso.
+    # Si make dejó solo out\cordos.iso, cópiala a dist.
+    if (-not (Test-Path -LiteralPath $DistDir)) {
+        New-Item -ItemType Directory -Path $DistDir | Out-Null
+    }
+    $built = Join-Path $OutDir "cordos.iso"
+    if (-not (Test-Path -LiteralPath $IsoPath)) {
+        if (Test-Path -LiteralPath $built) {
+            Copy-Item -Force -LiteralPath $built -Destination $IsoPath
+        }
+    }
+    if (-not (Test-Path -LiteralPath $IsoPath)) {
+        Write-Host "No esta la ISO: $IsoPath"
+        Write-Host "Compilala primero en WSL:"
+        Write-Host "  wsl -d Ubuntu -- bash -lc 'cd /mnt/d/os && make ARCH=x86_64'"
+        exit 1
+    }
 }
 
 $script:VBoxManage = Find-VBoxManage
@@ -187,6 +223,10 @@ if (-not $script:VBoxManage) {
     Write-Host "Instala VirtualBox: https://www.virtualbox.org/wiki/Downloads"
     exit 1
 }
+
+Ensure-ProductIso
+Write-Host "ISO: $IsoPath"
+Write-Host "Disco: $PersistVdi"
 
 $vmList = @(& $script:VBoxManage list vms)
 $exists = $false
@@ -205,9 +245,57 @@ foreach ($want in $vmAliases) {
     if ($exists) { break }
 }
 
+# Orphan on disk: .vbox left behind after unregister / crashed create.
+# createvm then fails with VBOX_E_FILE_ERROR ("settings file already exists").
+function Find-OrphanCordosVbox {
+    $roots = @(
+        (Join-Path $env:USERPROFILE "VirtualBox VMs"),
+        (Join-Path $env:USERPROFILE "VirtualBox VMs\CordOS"),
+        (Join-Path $env:USERPROFILE "VirtualBox VMs\cordos")
+    )
+    foreach ($root in $roots) {
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        $hits = @(Get-ChildItem -LiteralPath $root -Filter "*.vbox" -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.BaseName -ieq "CordOS" -or $_.BaseName -ieq "cordos" -or $_.Directory.Name -ieq "CordOS" })
+        if ($hits.Count -gt 0) {
+            return $hits[0].FullName
+        }
+    }
+    $legacy = Join-Path $env:USERPROFILE "VirtualBox VMs\CordOS\CordOS.vbox"
+    if (Test-Path -LiteralPath $legacy) {
+        return $legacy
+    }
+    return $null
+}
+
+if (-not $exists) {
+    $orphan = Find-OrphanCordosVbox
+    if ($orphan) {
+        Write-Host "VM CordOS en disco sin registrar. Registrando: $orphan"
+        Invoke-VBox -VArgs @("registervm", $orphan)
+        $VmName = ([System.IO.Path]::GetFileNameWithoutExtension($orphan))
+        $exists = $true
+    }
+}
+
 if (-not $exists) {
     Write-Host "Creando maquina virtual '$VmName' (64-bit, BIOS, raton PS/2)..."
-    Invoke-VBox -VArgs @("createvm", "--name", $VmName, "--ostype", "Other_64", "--register")
+    try {
+        Invoke-VBox -VArgs @("createvm", "--name", $VmName, "--ostype", "Other_64", "--register")
+    } catch {
+        $orphan = Find-OrphanCordosVbox
+        if ($orphan) {
+            Write-Host "createvm choco con archivo existente; registro $orphan"
+            Invoke-VBox -VArgs @("registervm", $orphan)
+            $VmName = ([System.IO.Path]::GetFileNameWithoutExtension($orphan))
+            $exists = $true
+        } else {
+            throw
+        }
+    }
+}
+
+if (-not $exists) {
     Invoke-VBox -VArgs @(
         "modifyvm", $VmName,
         "--memory", "512",
@@ -249,6 +337,10 @@ if ($isRunning) {
     Write-Host "  `"$($script:VBoxManage)`" controlvm $VmName poweroff"
     exit 0
 }
+
+# Stale lock after a failed startvm (e.g. missing persist.vdi dialog).
+Invoke-VBoxSoft -VArgs @("controlvm", $VmName, "poweroff")
+Start-Sleep -Milliseconds 400
 
 Add-Type -AssemblyName System.Windows.Forms | Out-Null
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -298,13 +390,13 @@ Write-Host "Reconstruyendo ISO con gfx=${gw}x${gh}..."
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Aviso: no pude reconstruir la ISO; uso la existente."
 } else {
-    $builtIso = Join-Path $PSScriptRoot "out\cordos.iso"
+    $builtIso = Join-Path $OutDir "cordos.iso"
     if (Test-Path -LiteralPath $builtIso) {
-        if (-not (Test-Path -LiteralPath (Split-Path -Parent $DistIsoPath))) {
-            New-Item -ItemType Directory -Path (Split-Path -Parent $DistIsoPath) | Out-Null
+        if (-not (Test-Path -LiteralPath $DistDir)) {
+            New-Item -ItemType Directory -Path $DistDir | Out-Null
         }
-        Copy-Item -Force -LiteralPath $builtIso -Destination $DistIsoPath
-        $IsoPath = $DistIsoPath
+        Copy-Item -Force -LiteralPath $builtIso -Destination $IsoPath
+        Write-Host "ISO actualizada: $IsoPath"
     }
 }
 
@@ -403,7 +495,9 @@ Write-Host "Arrancando VirtualBox..."
 try {
     Invoke-VBox -VArgs @("startvm", $VmName, "--type", "gui")
 } catch {
-    Write-Host "Arranque falló (pipe COM2). Reintento sin UART2..."
+    Write-Host "Arranque falló. Poweroff + reintento sin UART2..."
+    Invoke-VBoxSoft -VArgs @("controlvm", $VmName, "poweroff")
+    Start-Sleep -Milliseconds 800
     Invoke-VBoxSoft -VArgs @("modifyvm", $VmName, "--uartmode2", "disconnected")
     Invoke-VBox -VArgs @("startvm", $VmName, "--type", "gui")
 }

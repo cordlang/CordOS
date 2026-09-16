@@ -102,7 +102,7 @@ void desktop_run(void)
     paint_windows();
     draw_taskbar();
     if (from != NULL) {
-        ui_crossfade_from(from);
+        ui_xfade_start(from, DESK_XFADE_MS);
         s_spot_fade_from = from;
     }
     desktop_cursor_update(true);
@@ -187,7 +187,9 @@ void desktop_run(void)
                     i32 oy = s_win[s_drag].y;
                     s_win[s_drag].x = ev.x - s_dx;
                     s_win[s_drag].y = ev.y - s_dy;
+                    s_win[s_drag].rest_y = s_win[s_drag].y;
                     clamp_win(&s_win[s_drag]);
+                    s_win[s_drag].rest_y = s_win[s_drag].y;
                     if (ox != s_win[s_drag].x || oy != s_win[s_drag].y) {
                         desktop_drag((u32)s_drag, ox, oy);
                     }
@@ -256,17 +258,46 @@ void desktop_run(void)
             }
         }
 
+        if (term_consume_dirty()) {
+            dirty = true;
+        }
+
         if (dirty) {
-            desktop_redraw();
-            ui_invalidate();
+            if (!ui_xfade_busy()) {
+                desktop_redraw();
+                ui_invalidate();
+            }
             dirty = false;
         }
+        {
+            u32 now = time_uptime_ms();
+            static u32 last_tick;
+            u32 dt = 16u;
+
+            if (last_tick != 0u && now >= last_tick) {
+                dt = now - last_tick;
+                if (dt < 8u) {
+                    dt = 8u;
+                } else if (dt > 40u) {
+                    dt = 40u;
+                }
+            }
+            last_tick = now;
+            ui_tick(dt);
+            if (desktop_motion_tick(dt)) {
+                dirty = true;
+            }
+            if (ui_xfade_busy()) {
+                (void)ui_xfade_tick(dt);
+            }
+        }
+        /* Widgets only handle dock/menu hits; avoid a second full present. */
         if (desktop_widgets()) {
             dirty = true;
         }
         last_x = mouse_x();
         last_y = mouse_y();
-        if (!dirty && !ui_busy() && !mouse_has_event()) {
+        if (!dirty && !ui_busy() && !ui_xfade_busy() && !mouse_has_event()) {
             sysmon_idle_begin();
             __asm__ volatile("hlt");
             sysmon_idle_end();

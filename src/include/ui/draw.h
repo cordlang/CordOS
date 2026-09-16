@@ -17,7 +17,9 @@ enum ui_icon {
     UI_ICON_BAT_FULL,
     UI_ICON_BAT_CHARGE,
     UI_ICON_ACTIVITY,
-    UI_ICON_CAMERA
+    UI_ICON_CAMERA,
+    UI_ICON_WALLPAPER,
+    UI_ICON_EYE
 };
 
 void draw_quality_init(void);

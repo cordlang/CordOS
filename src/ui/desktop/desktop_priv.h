@@ -46,6 +46,13 @@
 #define DESK_TOP   ui_px(118u)
 #define STAT_H     ui_px(36u)
 #define TITLE_H    ui_px(48u)
+#define WIN_CLOSE_SZ ui_px(28u)
+#define WIN_CLOSE_PAD ui_px(10u)
+#define WIN_OPEN_MS 200u
+#define WIN_LIFT    12u
+#define WP_XFADE_MS 200u
+#define DESK_XFADE_MS 280u
+#define DOCK_LIFT   4u
 #define MENU_ROW    ui_px(44u)
 #define MENU_INSET  ui_px(10u)
 #define CTX_HEADER  ui_px(34u)
@@ -113,14 +120,20 @@ struct window {
     enum win_kind kind;
     i32 x;
     i32 y;
+    i32 rest_y;
     u32 w;
     u32 h;
+    u8 open_t;
+    bool closing;
     u32 file_sel;
     char preview[360];
     char term_lines[TERM_ROWS][TERM_COLS + 1];
     u32 term_count;
     char term_input[TERM_COLS];
     u32 term_len;
+    /* Incomplete stdout line (ring-3); not committed until '\n'. */
+    char term_partial[TERM_COLS + 1];
+    u32 term_partial_len;
     /* Fase 15: ring-3 shell pid (0 = kernel REPL fallback). */
     u32 term_pid;
 };
@@ -283,6 +296,10 @@ void act_layout(const struct window *w, u32 *lx, u32 *ly, u32 *lw, u32 *rh,
                 u32 *rgap, u32 *dx, u32 *dy, u32 *dw, u32 *dh);
 void clamp_win(struct window *w);
 void paint_windows(void);
+bool desktop_motion_tick(u32 dt_ms);
+void win_request_close(u32 id);
+bool term_consume_dirty(void);
+void term_commit_echo(u32 win_id);
 
 void clock_refresh(void);
 bool clock_changed(void);
@@ -292,6 +309,8 @@ void icon_geom(u32 i, u32 *x, u32 *y, u32 *w, u32 *h);
 void menu_geom(u32 *x, u32 *y, u32 *w, u32 *h);
 void ctx_geom(u32 *x, u32 *y, u32 *w, u32 *h);
 void draw_dock(void);
+void draw_dock_icons(void);
+bool dock_app_running(enum win_kind kind);
 void draw_taskbar(void);
 void draw_menu(void);
 void paint_desktop_base(void);

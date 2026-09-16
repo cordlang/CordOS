@@ -225,6 +225,21 @@ void ui_begin(i32 mx, i32 my, u8 buttons, u32 now_ms)
     }
 }
 
+void ui_tick(u32 dt_ms)
+{
+    if (dt_ms < 8u) {
+        dt_ms = 8u;
+    } else if (dt_ms > 40u) {
+        dt_ms = 40u;
+    }
+    s_dt_ms = dt_ms;
+}
+
+u32 ui_dt_ms(void)
+{
+    return s_dt_ms != 0u ? s_dt_ms : 16u;
+}
+
 void ui_want_full(void)
 {
     s_want_full = true;
@@ -235,11 +250,11 @@ void ui_invalidate(void)
 {
     u32 i;
 
+    /* Reset widget paint cache without forcing another full LFB copy —
+     * desktop_redraw already presented the scene. */
     for (i = 0; i < s_n; ++i) {
         s_items[i].shown = false;
     }
-    s_want_full = true;
-    ui_comp_mark_full();
 }
 
 void ui_set_cursor_kind(enum cursor_kind kind)

@@ -5,7 +5,7 @@
 
 #define ICON_PX     48u
 #define ICON_PX_SM  24u
-#define ICON_PACK   11u
+#define ICON_PACK   15u
 
 #define ICON_STYLE_LINEAR  0u
 #define ICON_STYLE_BOLD    1u

@@ -845,7 +845,7 @@ static void ob_enter(enum ob_step step, u32 hover, u32 lang_focus, bool field_on
     }
     draw_step(step, hover, lang_focus, field_on, false);
     if (s_fade_from != NULL) {
-        ui_crossfade_from(s_fade_from);
+        ui_xfade_start(s_fade_from, OB_ENTER_MS);
     }
     ui_invalidate();
 }
@@ -1151,9 +1151,12 @@ void onboarding_run(bool ask_lang)
                 return;
             }
         }
+        if (ui_xfade_busy()) {
+            (void)ui_xfade_tick(dt_ms);
+        }
 
-        if (!dirty && !ui_busy() && mouse_x() == lx && mouse_y() == ly &&
-            !(step == OB_CHECK && s_checking)) {
+        if (!dirty && !ui_busy() && !ui_xfade_busy() && mouse_x() == lx &&
+            mouse_y() == ly && !(step == OB_CHECK && s_checking)) {
             __asm__ volatile("hlt");
         }
         lx = mouse_x();

@@ -14,8 +14,29 @@ bool is_double_click(u32 hit)
 
 static void wallpaper_apply(u32 id)
 {
+    u8 *from = NULL;
+
+    if (fb_compose_ready()) {
+        from = fb_layer_alloc();
+        if (from != NULL) {
+            fb_copy_front(from);
+        }
+    }
     wallpaper_set_login(id);
     wallpaper_set_desk(id);
+    ui_comp_scene_begin();
+    paint_desktop_base();
+    paint_windows();
+    draw_taskbar();
+    if (s_menu) {
+        draw_menu();
+    }
+    if (from != NULL) {
+        ui_xfade_start(from, WP_XFADE_MS);
+    } else {
+        ui_comp_mark_full();
+        ui_comp_present();
+    }
 }
 
 void desktop_cursor_update(bool scene_is_back)
@@ -409,7 +430,7 @@ void handle_click(u32 hit, bool dbl)
         return;
     }
     if (hit >= HIT_CLOSE && hit < HIT_CLOSE + MAX_WIN) {
-        win_close(hit - HIT_CLOSE);
+        win_request_close(hit - HIT_CLOSE);
         return;
     }
     if (hit >= HIT_TITLE && hit < HIT_TITLE + MAX_WIN) {
@@ -518,7 +539,7 @@ void handle_click(u32 hit, bool dbl)
     if (hit == HIT_POWER_NO) {
         i32 top = z_top();
         if (top >= 0 && s_win[top].kind == WIN_POWER) {
-            win_close((u32)top);
+            win_request_close((u32)top);
         }
         return;
     }
@@ -751,7 +772,7 @@ void handle_key(u32 key)
             return;
         }
         if (top >= 0) {
-            win_close((u32)top);
+            win_request_close((u32)top);
         }
         return;
     }
@@ -762,17 +783,26 @@ void handle_key(u32 key)
     if (w->kind != WIN_TERM) {
         return;
     }
-    /* Ring-3 term: feed stdin; Esc still closes (win_close kills pid). */
+    /* Ring-3 term: feed stdin + local echo; Esc still closes. */
     if (w->term_pid != 0) {
         if (key == '\n' || key == '\r') {
+            term_commit_echo((u32)top);
             console_feed_char((u32)top, '\n');
             return;
         }
         if (key == '\b' || key == 127u) {
+            if (w->term_len > 0) {
+                w->term_len--;
+                w->term_input[w->term_len] = '\0';
+            }
             console_feed_char((u32)top, '\b');
             return;
         }
         if (key >= 32u && key <= 0x7Fu && !key_is_special(key)) {
+            if (w->term_len + 1u < TERM_COLS) {
+                w->term_input[w->term_len++] = (char)key;
+                w->term_input[w->term_len] = '\0';
+            }
             console_feed_char((u32)top, (char)key);
         }
         return;
@@ -780,7 +810,7 @@ void handle_key(u32 key)
     if (key == '\n' || key == '\r') {
         term_exec(w);
         if (w->term_len == 0xFFFFu) {
-            win_close((u32)top);
+            win_request_close((u32)top);
         }
         return;
     }
@@ -806,7 +836,7 @@ bool desk_chrome_hit(u32 hit)
     if (hit == HIT_LAUNCHER) {
         return true;
     }
-    if (hit >= HIT_DOCK && hit < HIT_DOCK + ICON_COUNT) {
+    if (hit >= HIT_DOCK && hit < HIT_DOCK + (DOCK_APPS - 1u)) {
         return true;
     }
     if (hit >= HIT_MENU && hit < HIT_MENU + MENU_COUNT) {
@@ -844,6 +874,7 @@ bool desktop_widgets(void)
     if (repaint_base) {
         fb_compose_begin();
         draw_dock();
+        draw_dock_icons();
         ui_comp_damage(dx, dy, dw, dh);
         if (s_menu) {
             u32 mx;

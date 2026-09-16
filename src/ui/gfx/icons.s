@@ -1,4 +1,4 @@
-/* Embedded Iconsax packs: 4 styles x 7 icons, RGBA8888. */
+/* Embedded Solar packs: 4 styles x 15 icons, RGBA8888. */
     .section .rodata
     .align 16
     .global icon48_rgba

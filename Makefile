@@ -460,11 +460,7 @@ out/brand_draw.o: src/ui/gfx/brand_draw.c src/include/ui/brand.h $(PUB_HDRS) | b
 	$(CC64) $(CFLAGS64) -c $< -o $@
 
 # --- generated assets ---
-ICON_SHEETS := assets/icon-library/Files.svg assets/icon-library/Settings.svg \
-	assets/icon-library/Essetional.svg assets/icon-library/Grid.svg \
-	assets/icon-library/Programing.svg assets/icon-library/Arrow.svg
-
-out/icon48.rgba out/icon24.rgba: tools/gen_icons.py $(ICON_SHEETS) | build
+out/icon48.rgba out/icon24.rgba: tools/gen_icons.py | build
 	$(PY) tools/gen_icons.py || $(PY) tools/gen_asset_placeholders.py
 
 out/icons.o: src/ui/gfx/icons.s out/icon48.rgba out/icon24.rgba | build

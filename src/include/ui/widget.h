@@ -6,6 +6,9 @@
 
 void ui_begin(i32 mx, i32 my, u8 buttons, u32 now_ms);
 void ui_end(void);
+/* Advance toolkit clock when the caller already owns the frame dt. */
+void ui_tick(u32 dt_ms);
+u32 ui_dt_ms(void);
 bool ui_busy(void);
 bool ui_took_click(void);
 void ui_want_full(void);
