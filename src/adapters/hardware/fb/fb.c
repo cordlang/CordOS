@@ -216,16 +216,34 @@ static void fb_put_pixel_raw(u32 x, u32 y, u8 r, u8 g, u8 b)
     }
 }
 
+/* Keep the complete mapping below the e1000 MMIO window. */
+static bool fb_span_valid(u64 phys, u64 size)
+{
+    const u64 window = 0xFFFF800010000000ull - FB_VIRT_BASE;
+    return size && size <= window - (phys & 0xfffull) &&
+           phys <= ~0ull - (size - 1u);
+}
+
+static bool fb_geometry_valid(const struct multiboot2_tag_framebuffer *fb)
+{
+    u32 pixel = fb->bpp / 8u;
+    return fb->addr && fb->width && fb->height &&
+           (fb->bpp == 16 || fb->bpp == 24 || fb->bpp == 32) &&
+           (u64)fb->width * pixel <= fb->pitch &&
+           (pixel == 3 || ((fb->addr | fb->pitch) & (pixel - 1u)) == 0) &&
+           fb_span_valid(fb->addr, (u64)fb->pitch * fb->height + 0x200000ull);
+}
+
 static bool fb_map_range(u64 phys, u64 size)
 {
     u64 off;
     u64 pages;
 
-    if (size == 0) {
+    if (!fb_span_valid(phys, size)) {
         return false;
     }
 
-    pages = (size + PAGE_SIZE - 1u) / PAGE_SIZE;
+    pages = (size + (phys & 0xfffull) + PAGE_SIZE - 1u) / PAGE_SIZE;
     for (off = 0; off < pages * PAGE_SIZE; off += PAGE_SIZE) {
         vmm_map_page(FB_VIRT_BASE + off, (phys + off) & ~0xFFFull,
                      PAGE_PRESENT | PAGE_WRITE);
@@ -670,27 +688,29 @@ static bool bga_try_mode(u16 width, u16 height, u16 bpp, bool clamp_cols)
     got_h = bga_read(VBE_DISPI_INDEX_YRES);
     got_bpp = bga_read(VBE_DISPI_INDEX_BPP);
     if (got_w != width || got_h != height || got_bpp != bpp) {
+        fb_pitch_bytes = 0; /* Hardware changed. The boot stride is stale. */
         return false;
     }
 
+    /* Some VBE implementations round the stride or ignore panning. */
+    virt_width = bga_read(VBE_DISPI_INDEX_VIRT_WIDTH);
+    x_offset = bga_read(VBE_DISPI_INDEX_X_OFFSET);
+    if (virt_width < width || (x_offset &&
+        (x_offset != 1u || virt_width < (u32)width + 2u))) {
+        fb_pitch_bytes = 0;
+        return false;
+    }
     fb_w = width;
     fb_h = height;
     fb_bits = (u8)bpp;
-    if (clamp_cols) {
-        fb_x0 = 1;
-        fb_pitch_bytes = (u32)(width + 2u) * (bpp / 8u);
-    } else {
-        fb_x0 = 0;
-        fb_pitch_bytes = (u32)width * (bpp / 8u);
-    }
+    fb_x0 = x_offset;
+    fb_pitch_bytes = (u32)virt_width * (bpp / 8u);
     fb_page_bytes = fb_pitch_bytes * (u32)height;
     fb_vis_page = 0;
 
     /* No hardware page-flip: it caused a host-side seam on the panned page
      * (see comment above). Present is a single clean copy onto page 0. */
     fb_flip_ok = false;
-    (void)x_offset;
-    (void)virt_width;
     return true;
 }
 
@@ -698,7 +718,12 @@ static u32 parse_u32(const char *s, const char **end)
 {
     u32 v = 0;
     while (*s >= '0' && *s <= '9') {
-        v = v * 10u + (u32)(*s - '0');
+        u32 digit = (u32)(*s - '0');
+        if (v > (~0u - digit) / 10u) {
+            v = ~0u;
+        } else {
+            v = v * 10u + digit;
+        }
         ++s;
     }
     if (end != NULL) {
@@ -770,7 +795,7 @@ static bool fb_upgrade_mode(void)
             serial_write("\n");
             return true;
         }
-        serial_write("fb: native Bochs mode failed; keeping Multiboot\n");
+        serial_write("fb: native Bochs mode failed; retrying original resolution\n");
     }
 
     /*
@@ -779,7 +804,7 @@ static bool fb_upgrade_mode(void)
      * installed — host filtering then shows wallpaper hairlines at the
      * bottom left/right. Re-set the same mode to get the padded pitch.
      */
-    if (fb_w >= 1920u && fb_h >= 1080u) {
+    if (fb_w >= 1920u && fb_h >= 1080u && fb_w <= 7680u && fb_h <= 4320u) {
         if (fb_x0 > 0) {
             return true;
         }
@@ -825,6 +850,9 @@ void fb_init(const void *mb2_addr)
 
     fb = (const struct multiboot2_tag_framebuffer *)tag;
 
+    if (fb->size < sizeof(*fb)) {
+        return;
+    }
     if (fb->fb_type == MULTIBOOT2_FRAMEBUFFER_TYPE_EGA_TEXT) {
         serial_write("fb: EGA text — staying on VGA text UI\n");
         return;
@@ -840,7 +868,7 @@ void fb_init(const void *mb2_addr)
         return;
     }
 
-    if (fb->addr == 0 || fb->width == 0 || fb->height == 0 || fb->pitch == 0) {
+    if (!fb_geometry_valid(fb)) {
         serial_write("fb: invalid geometry\n");
         return;
     }
@@ -850,16 +878,9 @@ void fb_init(const void *mb2_addr)
     fb_h = fb->height;
     fb_pitch_bytes = fb->pitch;
     fb_bits = fb->bpp;
-    {
-        u32 pitch_px = fb_pitch_bytes / fb_pxb();
-
-        if (pitch_px > fb_w) {
-            fb_x0 = (pitch_px - fb_w) / 2u;
-            if (fb_x0 == 0) {
-                fb_x0 = 1;
-            }
-        }
-    }
+    /* Multiboot padding follows the visible row. Only DISPI modes with
+     * an explicit X offset reserve a guard pixel on both sides. */
+    fb_x0 = 0;
 
     serial_write("fb: Multiboot ");
     serial_print_u32(fb_w);
@@ -870,6 +891,12 @@ void fb_init(const void *mb2_addr)
     serial_write("\n");
 
     (void)fb_upgrade_mode();
+    if (!fb_pitch_bytes &&
+        (fb_w > 7680u || fb_h > 4320u ||
+         !bga_try_mode((u16)fb_w, (u16)fb_h, 32, false))) {
+        serial_write("fb: could not verify VBE stride\n");
+        return;
+    }
 
     /* Map both stacked pages when hardware double buffering is on so the
      * hidden page is real memory, plus slack for alignment. */

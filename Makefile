@@ -51,6 +51,7 @@ KERNEL_OBJS := \
 	out/pic.o \
 	out/isr.o \
 	out/pit.o \
+	out/serial32.o \
 	out/time.o \
 	out/keyboard.o \
 	out/pmm.o \
@@ -93,6 +94,8 @@ out/pic.o: src/adapters/arch/x86_64/pic/pic.c $(PUB_HDRS) | build
 out/isr.o: src/adapters/arch/i386/isr/isr.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
 out/pit.o: src/adapters/arch/x86_64/pit/pit.c $(PUB_HDRS) | build
+	$(CC) $(CFLAGS) -c $< -o $@
+out/serial32.o: src/adapters/hardware/serial/serial.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
 out/time.o: src/adapters/hardware/time/time.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -403,7 +406,7 @@ out/shell.o: src/presentation/shell/shell/shell.c $(PUB_HDRS) | build
 
 I18N_JSON := $(wildcard assets/i18n/*.json)
 
-out/i18n_gen.h out/i18n_data.c: tools/gen_i18n.py $(I18N_JSON) | build
+out/i18n_gen.h out/i18n_data.c &: tools/gen_i18n.py $(I18N_JSON) | build
 	$(PY) tools/gen_i18n.py
 
 out/i18n.o: src/presentation/shell/i18n/i18n.c out/i18n_gen.h $(PUB_HDRS) | build
@@ -460,8 +463,9 @@ out/brand_draw.o: src/presentation/graphics/brand_draw/brand_draw.c src/include/
 	$(CC64) $(CFLAGS64) -c $< -o $@
 
 # --- generated assets ---
-out/icon48.rgba out/icon24.rgba: tools/gen_icons.py | build
-	$(PY) tools/gen_icons.py || $(PY) tools/gen_asset_placeholders.py
+out/icon48.rgba out/icon24.rgba &: tools/gen_icons.py tools/gen_asset_placeholders.py | build
+	if $(PY) -c "import cairosvg" 2>/dev/null; then $(PY) tools/gen_icons.py; \
+	else $(PY) tools/gen_asset_placeholders.py icons; fi
 
 out/icons.o: src/presentation/graphics/icons/icons.s out/icon48.rgba out/icon24.rgba | build
 	$(CC64) -c src/presentation/graphics/icons/icons.s -o $@
@@ -471,10 +475,11 @@ out/wallpaper.o: src/presentation/graphics/wallpaper/wallpaper.s out/wallpaper.r
 	$(CC64) -c src/presentation/graphics/wallpaper/wallpaper.s -o $@
 
 out/brand_logo.rgba out/brand_login.rgba out/brand_name.rgba \
-out/splash.png src/include/ui/brand.h: \
+out/splash.png src/include/ui/brand.h &: tools/gen_asset_placeholders.py \
 		tools/gen_brand.py assets/logo/cordos_logo_white.svg \
 		assets/logo/cordos_name_white.svg | build
-	$(PY) tools/gen_brand.py || $(PY) tools/gen_asset_placeholders.py
+	if $(PY) -c "import cairosvg" 2>/dev/null; then $(PY) tools/gen_brand.py; \
+	else $(PY) tools/gen_asset_placeholders.py brand; fi
 
 out/brand.o: src/presentation/graphics/brand/brand.s out/brand_logo.rgba out/brand_login.rgba \
 		out/brand_name.rgba | build
@@ -603,3 +608,27 @@ else
 $(error Unsupported ARCH=$(ARCH). Use x86_64 or i386)
 
 endif
+
+.PHONY: test
+TEST_FLAGS := -std=c11 -O1 -g -fno-builtin -Wall -Wextra -Werror -no-pie \
+	-fsanitize=address,undefined -fno-sanitize-recover=all \
+	-ffunction-sections -fdata-sections -Wl,--gc-sections $(INC)
+
+test: check-host out/i18n_gen.h src/include/ui/brand.h
+	gcc $(TEST_FLAGS) test/memory.c src/kernel/memory/heap/heap.c \
+		src/adapters/hardware/time/time.c src/presentation/graphics/surface/surface.c \
+		-o out/test_memory
+	out/test_memory
+	gcc $(TEST_FLAGS) test/display.c src/presentation/graphics/metrics/metrics.c \
+		src/presentation/views/desktop/desktop_chrome.c \
+		src/presentation/views/desktop/desktop_win.c -o out/test_display
+	out/test_display
+	gcc $(TEST_FLAGS) test/login.c src/presentation/graphics/metrics/metrics.c -o out/test_login
+	out/test_login
+	gcc $(TEST_FLAGS) test/boot.c src/adapters/boot/multiboot2/multiboot2.c -o out/test_boot
+	out/test_boot
+
+.PHONY: test-all
+test-all: test out/cordos.bin mbr
+	$(MAKE) ARCH=i386 CC=gcc LD=ld out/cordos32.bin
+	$(PY) test/images.py

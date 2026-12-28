@@ -68,6 +68,7 @@ Toolchain 64: `x86_64-elf-gcc` / `x86_64-elf-ld` (recomendado en `~/opt/cross64`
 
 ```bash
 make                          # x86_64 → dist/cordos.iso
+make -B test-all              # pruebas en host, kernels x86_64 e i386 y BIOS
 make check                    # Multiboot2 + tests de host
 make run                      # QEMU (ciclos rápidos / serial)
 make run-vbox                 # Linux con VBoxManage en PATH
@@ -99,6 +100,8 @@ user/apps/                Terminal y prueba de escritura en espacio de usuario
 ```
 
 `out/` son artefactos intermedios. El entregable es `dist/cordos.iso`.
+
+Consulta la [guía de pruebas](test/README.md) para verificar memoria, arranque e interfaz.
 
 ## Documentación
 

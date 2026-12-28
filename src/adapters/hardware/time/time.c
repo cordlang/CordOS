@@ -34,12 +34,37 @@ u32 time_ticks(void)
     return ticks_os;
 }
 
+/* The freestanding i386 linker has no libgcc 64-bit division helper. */
+static u64 timer_div(u64 n, u64 d)
+{
+#ifdef __x86_64__
+    return n / d;
+#else
+    u64 q = 0;
+    u64 bit = 1;
+    while (d <= (n >> 1)) {
+        d <<= 1;
+        bit <<= 1;
+    }
+    while (bit) {
+        if (n >= d) {
+            n -= d;
+            q |= bit;
+        }
+        bit >>= 1;
+        d >>= 1;
+    }
+    return q;
+#endif
+}
+
 u32 time_uptime_ms(void)
 {
-    if (hz_os == 0) {
+    u32 hz = hz_os;
+    if (hz == 0) {
         return 0;
     }
-    return (ticks_os * 1000u) / hz_os;
+    return (u32)timer_div((u64)ticks_os * 1000u, hz);
 }
 
 u64 time_tsc(void)
@@ -59,7 +84,8 @@ void time_tsc_calibrate(void)
     u64 b;
     u64 us;
 
-    if (hz_os == 0) {
+    u32 hz = hz_os;
+    if (hz == 0) {
         return;
     }
     start = ticks_os;
@@ -76,11 +102,11 @@ void time_tsc_calibrate(void)
     if (b <= a || dt == 0u) {
         return;
     }
-    us = ((u64)dt * 1000000ull) / (u64)hz_os;
+    us = timer_div((u64)dt * 1000000ull, hz);
     if (us == 0u) {
         return;
     }
-    tsc_per_us = (b - a) / us;
+    tsc_per_us = timer_div(b - a, us);
 }
 
 u32 time_us_since(u64 tsc0)
@@ -96,7 +122,7 @@ u32 time_us_since(u64 tsc0)
         return 0;
     }
     delta = now - tsc0;
-    delta /= tsc_per_us;
+    delta = timer_div(delta, tsc_per_us);
     if (delta > 0xFFFFFFFFull) {
         return 0xFFFFFFFFu;
     }

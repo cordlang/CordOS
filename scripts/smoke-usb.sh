@@ -1,7 +1,7 @@
 #!/bin/bash
 # Headless smoke: serial GRUB so QEMU -display none actually reaches kmain.
 set -euo pipefail
-cd /mnt/d/os
+cd "$(dirname "$0")/.."
 python3 scripts/mkfat16.py out/usb.img
 if ! command -v qemu-system-x86_64 >/dev/null; then
   echo "NO_QEMU"

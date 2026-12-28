@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-SRC=/mnt/d/os
+SRC=$(cd "$(dirname "$0")/.." && pwd)
 DST=/tmp/cordos-src
 VENV=/tmp/iconsvenv
 
@@ -17,6 +17,6 @@ rsync -a --delete \
   "$SRC/" "$DST/"
 cd "$DST"
 make ARCH=x86_64 -j"$(nproc)"
-mkdir -p /mnt/d/os/dist
-cp -f out/cordos.iso /mnt/d/os/dist/cordos.iso
-ls -l /mnt/d/os/dist/cordos.iso
+mkdir -p "$SRC/dist"
+cp -f out/cordos.iso "$SRC/dist/cordos.iso"
+ls -l "$SRC/dist/cordos.iso"

@@ -152,6 +152,10 @@ static int heap_expand(size_t need)
         pages = HEAP_GROW_PAGES;
     }
 
+    /* All byte counters are u32, including merged regions. */
+    if (pages > 0xffffffffu / PAGE_SIZE - heap_pages_os) {
+        return -1;
+    }
     phys = pmm_alloc_contiguous(pages);
     if (phys == 0) {
         return -1;
@@ -184,6 +188,8 @@ static void heap_split(struct heap_block *block, size_t size)
 
     block->size = (u32)size;
     block->next = rest;
+    /* Coalescing returns this header to the free payload. */
+    heap_free_os -= (u32)sizeof(*rest);
 }
 
 void heap_init(void)

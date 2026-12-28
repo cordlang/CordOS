@@ -429,8 +429,10 @@ i32 win_open(enum win_kind kind)
     w->rest_y = (i32)(ui_px(64u) + (u32)id * ui_px(32u));
     if (kind == WIN_POWER) {
         w->x = (i32)((screen_w - w->w) / 2u);
-        w->rest_y = (i32)((screen_h - DOCK_H - DOCK_M - w->h) / 2u);
+        u32 reserved = DOCK_H + DOCK_M + w->h;
+        w->rest_y = screen_h > reserved ? (i32)((screen_h - reserved) / 2u) : 0;
     }
+    clamp_win(w);
     w->y = w->rest_y + (i32)WIN_LIFT;
     w->file_sel = kind == WIN_ACTIVITY ? 0u : 0xFFFFFFFFu;
     w->preview[0] = '\0';
@@ -1285,18 +1287,15 @@ void clamp_win(struct window *w)
     u32 screen_w = fb_width();
     u32 screen_h = fb_height();
 
-    if (w->x < 0) {
-        w->x = 0;
-    }
-    if (w->rest_y < 0) {
-        w->rest_y = 0;
-    }
-    if ((u32)w->x + 48u > screen_w) {
-        w->x = (i32)(screen_w > 48u ? screen_w - 48u : 0);
-    }
-    if ((u32)w->rest_y + TITLE_H + DOCK_H + DOCK_M + 8u > screen_h) {
-        w->rest_y = (i32)(screen_h - DOCK_H - DOCK_M - TITLE_H - 8u);
-    }
+    u32 bottom = DOCK_H + DOCK_M + 8u;
+    u32 usable = screen_h > bottom ? screen_h - bottom : 0u;
+    u32 max_x = screen_w > w->w ? screen_w - w->w : 0u;
+    u32 max_y = usable > w->h ? usable - w->h : 0u;
+
+    if (w->x < 0) w->x = 0;
+    if (w->rest_y < 0) w->rest_y = 0;
+    if ((u32)w->x > max_x) w->x = (i32)max_x;
+    if ((u32)w->rest_y > max_y) w->rest_y = (i32)max_y;
     w->y = w->rest_y;
 }
 

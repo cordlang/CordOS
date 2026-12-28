@@ -22,13 +22,20 @@
 #include "userdb.h"
 #include "wallpaper.h"
 
+/* Fixed-size glyphs and icons need a minimum hit target. */
+static u32 login_px(u32 base)
+{
+    u32 scaled = ui_px(base);
+    return scaled < base ? base : scaled;
+}
+
 #define LOGIN_PASS_MAX 32
 #define DEV_PASS "admin"
 #define LOGIN_LOGO   BRAND_LOGIN_W
-#define LOGIN_PASS_W ui_px(240u)
-#define LOGIN_PASS_H ui_px(34u)
-#define LOGIN_GO     ui_px(22u)
-#define LOGIN_POWER  ui_px(36u)
+#define LOGIN_PASS_W login_px(240u)
+#define LOGIN_PASS_H login_px(34u)
+#define LOGIN_GO     login_px(22u)
+#define LOGIN_POWER  login_px(36u)
 #define HIT_NONE     0xFFu
 #define HIT_PASS     1u
 #define HIT_GO       2u
@@ -246,7 +253,7 @@ static void login_layout(struct login_geom *g)
     g->name_y = g->logo_y + LOGIN_LOGO + 10u;
     g->pass_y = g->name_y + FONT_HEIGHT + 16u;
     g->pass_x = (g->cx > g->pass_w / 2u) ? (g->cx - g->pass_w / 2u) : 0;
-    g->go_x = g->pass_x + g->pass_w - LOGIN_GO - 6u;
+    g->go_x = g->pass_x + (g->pass_w > LOGIN_GO + 6u ? g->pass_w - LOGIN_GO - 6u : 0u);
     g->go_y = g->pass_y + (g->pass_h > LOGIN_GO ? (g->pass_h - LOGIN_GO) / 2u : 0);
 }
 
@@ -287,7 +294,7 @@ static void draw_login_logo(u32 x, u32 y)
     fb_blit_rgba(brand_login_rgba, BRAND_LOGIN_W, BRAND_LOGIN_H, (i32)x, (i32)y);
 }
 
-static void draw_pass_dots(u32 x, u32 y, u32 h, const char *pass, bool caret)
+static void draw_pass_dots(u32 x, u32 y, u32 h, u32 space, const char *pass, bool caret)
 {
     u32 n = 0;
     u32 i;
@@ -300,7 +307,7 @@ static void draw_pass_dots(u32 x, u32 y, u32 h, const char *pass, bool caret)
     while (pass[n] != '\0') {
         ++n;
     }
-    max_dots = 18u;
+    max_dots = space > 6u ? (space - 6u) / (dot + gap) : 0;
     start = (n > max_dots) ? (n - max_dots) : 0;
     py = y + (h > dot ? (h - dot) / 2u : 0);
     for (i = start; i < n; ++i) {
@@ -390,7 +397,8 @@ static void paint_login_screen(const struct login_draw *d)
 
         has_pass = d->pass != NULL && d->pass[0] != '\0';
         if (has_pass) {
-            draw_pass_dots(pass_x + 14u, g.pass_y, g.pass_h, d->pass,
+            draw_pass_dots(pass_x + 14u, g.pass_y, g.pass_h,
+                           go_x > pass_x + 14u ? go_x - pass_x - 14u : 0u, d->pass,
                            d->focused && d->caret);
         } else {
             u32 ty = g.pass_y + (g.pass_h > LOGIN_PLACE_H
@@ -411,7 +419,8 @@ static void paint_login_screen(const struct login_draw *d)
 
         draw_glass(g.power_x, g.power_y, LOGIN_POWER, LOGIN_POWER,
                    LOGIN_POWER / 2u, tint, d->power_hot ? 92u : 56u);
-        draw_icon(g.power_x + 8u, g.power_y + 8u, 20u, UI_ICON_POWER, chrome);
+        draw_icon(g.power_x + (LOGIN_POWER - 20u) / 2u,
+                  g.power_y + (LOGIN_POWER - 20u) / 2u, 20u, UI_ICON_POWER, chrome);
     }
 }
 

@@ -31,13 +31,23 @@ const struct multiboot2_tag *multiboot2_find_tag(const void *mb2_addr, u32 type)
             break;
         }
 
-        if (tag->type == type) {
-            return tag;
-        }
-
         aligned_size = (tag->size + 7u) & ~7u;
         if (aligned_size < tag->size || aligned_size > remaining) {
             return NULL;
+        }
+        if (tag->type == type) {
+            if (type == MULTIBOOT2_TAG_TYPE_CMDLINE ||
+                type == MULTIBOOT2_TAG_TYPE_BOOT_LOADER_NAME) {
+                if (tag->size == sizeof(*tag) ||
+                    ((const u8 *)tag)[tag->size - 1u] != 0) {
+                    return NULL;
+                }
+            }
+            if (type == MULTIBOOT2_TAG_TYPE_BASIC_MEMINFO &&
+                tag->size < sizeof(struct multiboot2_tag_basic_meminfo)) return NULL;
+            if (type == MULTIBOOT2_TAG_TYPE_MMAP &&
+                tag->size < sizeof(struct multiboot2_tag_mmap)) return NULL;
+            return tag;
         }
         tag = (const struct multiboot2_tag *)((const u8 *)tag + aligned_size);
     }

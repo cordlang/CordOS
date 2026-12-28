@@ -133,13 +133,20 @@ void icon_geom(u32 i, u32 *x, u32 *y, u32 *w, u32 *h)
     u32 cell_w = ui_px(128u);
     u32 cell_h = ui_px(108u);
     u32 gap = ui_px(28u);
-    u32 cols = (sw >= ui_px(1100u)) ? ICON_COUNT : ((sw >= ui_px(780u)) ? 3u : 2u);
+    /* The icon and the font have fixed pixel sizes at small resolutions. */
+    if (cell_w < 112u) cell_w = 112u;
+    if (cell_h < 60u + FONT_HEIGHT) cell_h = 60u + FONT_HEIGHT;
+    u32 cols = (sw + gap) / (cell_w + gap);
+    if (cols >= ICON_COUNT) cols = ICON_COUNT;
+    else if (cols >= 3u) cols = 3u;
+    else if (!cols) cols = 1u;
+    if (cell_w > sw) cell_w = sw;
     u32 rows = (ICON_COUNT + cols - 1u) / cols;
     u32 grid_w = cols * cell_w + (cols - 1u) * gap;
     u32 grid_h = rows * cell_h + (rows - 1u) * gap;
     u32 usable = (sh > DOCK_H + DOCK_M + DESK_TOP)
                      ? (sh - DOCK_H - DOCK_M - DESK_TOP) : sh;
-    u32 x0 = (sw > grid_w) ? (sw - grid_w) / 2u : 16u;
+    u32 x0 = (sw - grid_w) / 2u;
     u32 y0 = DESK_TOP + ((usable > grid_h) ? (usable - grid_h) / 2u : 8u);
     u32 col = i % cols;
     u32 row = i / cols;
@@ -217,9 +224,12 @@ static void draw_desktop_icons(void)
             draw_glass(x, y, w, h > 24u ? h - 24u : h, 18, THEME_GLASS, 64u);
         }
         ix = x + (w > 48u ? (w - 48u) / 2u : 0);
-        iy = y + ui_px(10u);
+        iy = y + (h - FONT_HEIGHT - 48u) / 3u;
         draw_icon(ix, iy, 48, icons[i], hot ? THEME_ACCENT : DESK_INK);
-        draw_text_centered(x + w / 2u, y + ui_px(68u), i18n(labels[i]), label, 1);
+        const char *text = i18n(labels[i]);
+        u32 tw = draw_text_width(text, 1);
+        u32 tx = x + (tw < w ? (w - tw) / 2u : 0u);
+        draw_text_clip(tx, y + h - FONT_HEIGHT, x + w, text, label, 1);
     }
 }
 
@@ -301,7 +311,7 @@ void draw_dock_icons(void)
         if (hot) {
             lift = DOCK_LIFT;
             draw_round_fill(sx + 6u, dy + 8u > lift ? dy + 8u - lift : 0,
-                            DOCK_SLOT - 12u, dh - 16u, 14u, THEME_HOVER, 170u);
+                            DOCK_SLOT > 12u ? DOCK_SLOT - 12u : 0u, dh > 16u ? dh - 16u : 0u, 14u, THEME_HOVER, 170u);
         }
         col = (i == 0u) ? THEME_ACCENT : (hot ? THEME_ACCENT : THEME_FG);
         draw_icon(ix, iy > lift ? iy - lift : 0, DOCK_ICON, apps[i], col);

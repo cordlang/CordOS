@@ -46,6 +46,7 @@ $sources = @(
     "src/adapters/arch/x86_64/pic/pic.c"
     "src/adapters/arch/i386/isr/isr.c"
     "src/adapters/arch/x86_64/pit/pit.c"
+    "src/adapters/hardware/serial/serial.c"
     "src/adapters/hardware/time/time.c"
     "src/adapters/hardware/keyboard/keyboard.c"
     "src/adapters/arch/i386/pmm/pmm.c"
@@ -74,6 +75,7 @@ $objs = @(
     "build\pic.o",
     "build\isr.o",
     "build\pit.o",
+    "build\serial.o",
     "build\time.o",
     "build\keyboard.o",
     "build\pmm.o",

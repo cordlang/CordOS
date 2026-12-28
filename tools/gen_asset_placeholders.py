@@ -87,7 +87,7 @@ def write_splash() -> None:
         )
 
 
-def main() -> None:
+def brand() -> None:
     OUT.mkdir(exist_ok=True)
 
     used_png = True
@@ -102,6 +102,11 @@ def main() -> None:
     write_splash()
     write_brand_h()
 
+    print("brand from PNGs" if used_png else "blank brand")
+
+
+def icons() -> None:
+    OUT.mkdir(exist_ok=True)
     styles, pack = 4, 15
     # Prefer prebuilt style PNGs so a cairosvg miss does not blank the dock.
     icon_ok = False
@@ -137,12 +142,16 @@ def main() -> None:
     except Exception:
         (OUT / "icon48.rgba").write_bytes(bytes(styles * pack * 48 * 48 * 4))
         (OUT / "icon24.rgba").write_bytes(bytes(styles * pack * 24 * 24 * 4))
-    print(
-        "brand+icon placeholders OK"
-        + (" (from assets/brand PNGs)" if used_png else " (blank brand)")
-        + (" (from iconsax PNGs)" if icon_ok else " (blank icons)")
-    )
+    print("icons from PNGs" if icon_ok else "blank icons")
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("group", nargs="?", choices=("brand", "icons", "all"), default="all")
+    group = parser.parse_args().group
+    if group in ("brand", "all"):
+        brand()
+    if group in ("icons", "all"):
+        icons()

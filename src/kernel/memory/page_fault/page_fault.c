@@ -61,6 +61,7 @@ void page_fault_handler(struct interrupt_frame *frame)
 
     vga_print("\n");
 
+#ifdef __x86_64__
     /*
      * No COW / demand paging. A CPL3 fault kills the task; a kernel fault
      * is still fatal (kernel bug or a user pointer we failed to reject).
@@ -73,5 +74,6 @@ void page_fault_handler(struct interrupt_frame *frame)
         serial_write("\n");
         task_exit();
     }
+#endif
     panic("page fault no recuperable");
 }

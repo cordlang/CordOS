@@ -39,10 +39,10 @@
 
 #define DOCK_M     ui_px(18u)
 #define DOCK_H     ui_px(66u)
-#define DOCK_SLOT  ui_px(56u)
+#define DOCK_SLOT  dock_slot_width()
 #define DOCK_PADX  ui_px(18u)
 #define DOCK_APPS  7u
-#define DOCK_ICON  ui_px(40u)
+#define DOCK_ICON  (ui_px(40u) < DOCK_SLOT ? ui_px(40u) : DOCK_SLOT)
 #define DESK_TOP   ui_px(118u)
 #define STAT_H     ui_px(36u)
 #define TITLE_H    ui_px(48u)
@@ -274,6 +274,14 @@ static inline enum ui_icon win_icon(enum win_kind kind)
     case WIN_POWER:    return UI_ICON_POWER;
     default:           return UI_ICON_ABOUT;
     }
+}
+
+static inline u32 dock_slot_width(void)
+{
+    u32 reserved = 16u + 2u * DOCK_PADX;
+    u32 width = fb_width();
+    u32 slot = width > reserved ? (width - reserved) / DOCK_APPS : 0;
+    return slot < ui_px(56u) ? slot : ui_px(56u);
 }
 
 static inline u32 dock_slot_x(u32 dx, u32 i)
