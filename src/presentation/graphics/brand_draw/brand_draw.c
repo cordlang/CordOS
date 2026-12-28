@@ -2,6 +2,43 @@
 #include "draw.h"
 #include "fb.h"
 
+/* Keep the original antialiasing and the blue/yellow letters on both bars. */
+void brand_wordmark(i32 x, i32 y, u32 w, u32 h, u8 alpha)
+{
+    static u8 light[BRAND_NAME_W * BRAND_NAME_H * 4u];
+    static bool ready;
+    if (ui_light && !ready) {
+        for (u32 i = 0; i < sizeof(light); i += 4) {
+            const u8 *p = brand_name_rgba + i;
+            bool white = p[0] > 210 && p[1] > 210 && p[2] > 210;
+            for (u32 j = 0; j < 3; ++j)
+                light[i+j] = white ? 28 : p[j];
+            light[i+3] = p[3];
+        }
+        ready = true;
+    }
+    fb_blit_rgba_scaled_a(ui_light ? light : brand_name_rgba,
+                          BRAND_NAME_W, BRAND_NAME_H, x, y, w, h, alpha);
+}
+
+/* Reveal the original stroke on its white disc without modifying the asset. */
+static const u8 *boot_mark(u8 progress)
+{
+    static u8 frame[BRAND_LOGO_W * BRAND_LOGO_H * 4u];
+    if (progress >= 160u) return brand_logo_rgba;
+    for (u32 y = 0; y < BRAND_LOGO_H; ++y) {
+        i32 mix = ((i32)progress * 214 / 160 - (i32)y) * 12;
+        mix = mix < 0 ? 0 : (mix > 255 ? 255 : mix);
+        for (u32 x = 0; x < BRAND_LOGO_W; ++x) {
+            u32 i = (y * BRAND_LOGO_W + x) * 4;
+            for (u32 j = 0; j < 3; ++j)
+                frame[i+j] = 255 - (255 - brand_logo_rgba[i+j]) * mix / 255;
+            frame[i+3] = brand_logo_rgba[i+3];
+        }
+    }
+    return frame;
+}
+
 static u32 umin(u32 a, u32 b)
 {
     return a < b ? a : b;
@@ -23,12 +60,12 @@ static void splash_paint(u8 progress, u8 mark_alpha, i32 y_shift)
     u32 bar_y;
     u32 fill;
     u32 stack;
-    struct rgb track = { 0x22, 0x26, 0x2C };
-    struct rgb fillc = { 0xF4, 0xF4, 0xF2 };
+    struct rgb track = THEME_BORDER;
+    struct rgb fillc = THEME_ACCENT;
 
     w = fb_width();
     h = fb_height();
-    draw_bg_login_frosted();
+    draw_bg_login();
 
     logo = BRAND_LOGO_W;
     if (logo > w / 5u) {
@@ -55,10 +92,9 @@ static void splash_paint(u8 progress, u8 mark_alpha, i32 y_shift)
     nx = (i32)((w > name_w) ? (w - name_w) / 2u : 0);
 
     if (mark_alpha != 0) {
-        fb_blit_rgba_scaled_a(brand_logo_rgba, BRAND_LOGO_W, BRAND_LOGO_H,
+        fb_blit_rgba_scaled_a(boot_mark((u8)(progress + (255u-progress)*50u/255u)), BRAND_LOGO_W, BRAND_LOGO_H,
                               lx, ly, logo, logo, mark_alpha);
-        fb_blit_rgba_scaled_a(brand_name_rgba, BRAND_NAME_W, BRAND_NAME_H,
-                              nx, ny, name_w, name_h, mark_alpha);
+        brand_wordmark(nx, ny, name_w, name_h, mark_alpha);
     }
 
     bar_w = umin(196u, logo + 16u);

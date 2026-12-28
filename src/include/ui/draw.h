@@ -22,6 +22,7 @@ enum ui_icon {
     UI_ICON_EYE
 };
 
+void brand_wordmark(i32 x, i32 y, u32 w, u32 h, u8 alpha);
 void draw_quality_init(void);
 void draw_bg_atmosphere(void);
 void draw_bg_login(void);

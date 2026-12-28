@@ -50,11 +50,11 @@ enum ob_step {
 #define OB_ENTER_MS 240u
 #define OB_CHECK_STEP_MS 70u
 
-static const struct rgb OB_WHITE = { 0xF7, 0xF8, 0xFA };
-static const struct rgb OB_MUTED = { 0xC4, 0xC8, 0xD0 };
-static const struct rgb OB_INK   = { 0x1A, 0x1A, 0x1C };
-static const struct rgb OB_INK_DIM = { 0x4A, 0x4A, 0x52 };
-static const struct rgb OB_GLASS = { 0x1C, 0x24, 0x30 };
+#define OB_WHITE THEME_FG
+#define OB_MUTED THEME_FG_DIM
+#define OB_INK THEME_FG
+#define OB_INK_DIM THEME_FG_DIM
+#define OB_GLASS THEME_FIELD
 
 static char s_name[NAME_MAX];
 static u32 s_nlen;
@@ -534,11 +534,11 @@ static void draw_step(enum ob_step step, u32 hit, u32 lang_focus, bool field_on,
 
     fb_compose_begin();
     draw_bg_login();
-    fb_overlay(4, 10, 22, 22u);
+
 
     if (g.x0 >= 16u) {
         draw_round_fill(g.x0 - 16u, g.logo_y - 12u, g.cw + 32u,
-                        g.btn_y + g.btn_h + 24u - g.logo_y, 28u, OB_WHITE, 236u);
+                        g.btn_y + g.btn_h + 24u - g.logo_y, 28u, THEME_GLASS, 248u);
     }
     ob_draw_logo(g.logo_x, g.logo_y);
     ob_draw_dots(&g, step);
@@ -855,10 +855,10 @@ static void commit_user(void)
     ob_layout(&g, OB_ANOTHER);
     fb_compose_begin();
     draw_bg_login();
-    fb_overlay(4, 10, 22, 22u);
+
     if (g.x0 >= 16u) {
         draw_round_fill(g.x0 - 16u, g.logo_y - 12u, g.cw + 32u,
-                        g.btn_y + g.btn_h + 24u - g.logo_y, 28u, OB_WHITE, 236u);
+                        g.btn_y + g.btn_h + 24u - g.logo_y, 28u, THEME_GLASS, 248u);
     }
     ob_draw_logo(g.logo_x, g.logo_y);
     tw = draw_text_width(i18n(MSG_OB_CREATING), 1);

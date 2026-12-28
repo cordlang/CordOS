@@ -11,9 +11,9 @@
 #define UI_PRESS_MS 70u
 #define UI_IDLE 40u
 
-static const struct rgb W_GLASS = { 0x1C, 0x24, 0x30 };
-static const struct rgb W_WHITE = { 0xF7, 0xF8, 0xFA };
-static const struct rgb W_MUTED = { 0xC4, 0xC8, 0xD0 };
+#define W_GLASS THEME_FIELD
+#define W_WHITE THEME_FG
+#define W_MUTED THEME_FG_DIM
 
 struct ui_item {
     u32 id;
@@ -115,7 +115,7 @@ static void paint_glass(u32 x, u32 y, u32 w, u32 h, u8 focus, u8 press)
         return;
     }
     fb_compose_begin();
-    draw_glass(px, py, pw, ph, rad, W_GLASS, glass_a);
+    draw_glass(px, py, pw, ph, rad, focus > 128 ? THEME_HOVER : W_GLASS, glass_a);
     if (pw > 24u) {
         draw_round_fill(px + 12u, py + 1u, pw - 24u, 1u, 0, W_WHITE,
                         (u8)(12u + (u32)focus / 12u));

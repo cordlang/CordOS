@@ -98,7 +98,6 @@ static void draw_picker_gfx(u32 focus)
     u32 w = fb_width();
     u32 h = fb_height();
     u32 brand_w;
-    u32 title_scale = 2u;
     char res[48];
     char a[12];
     char b[12];
@@ -109,11 +108,10 @@ static void draw_picker_gfx(u32 focus)
     btn_w = g.panel_w > 80u ? g.panel_w - 80u : g.panel_w;
 
     fb_compose_begin();
-    draw_bg_frosted();
-    brand_w = draw_text_width(name_os, title_scale);
-    draw_text((w > brand_w) ? (w - brand_w) / 2u : 20,
-              g.py > 72u ? g.py - 72u : 16,
-              name_os, THEME_INK, title_scale);
+    draw_bg_login();
+    brand_w = 184u;
+    if (g.py >= 64u)
+        brand_wordmark((w - brand_w)/2u, g.py - 60u, brand_w, 48u, 255);
 
     draw_panel(g.px, g.py, g.panel_w, g.panel_h, false);
     draw_text(g.px + 36, g.py + 32, i18n(MSG_LANG_SUBTITLE), THEME_FG_DIM, 1);

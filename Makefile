@@ -211,7 +211,7 @@ KERNEL64_OBJS := \
 	out/session.o \
 	out/login.o \
 	out/desktop.o \
-	out/desktop_win.o \
+	out/explorer.o out/desktop_win.o \
 	out/desktop_chrome.o \
 	out/desktop_spot.o \
 	out/desktop_input.o \
@@ -427,6 +427,8 @@ out/login.o: src/presentation/views/login/login.c src/include/ui/brand.h $(PUB_H
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/desktop.o: src/presentation/views/desktop/desktop.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
+out/explorer.o: src/presentation/views/explorer/explorer.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
+	$(CC64) $(CFLAGS64) -c $< -o $@
 out/desktop_win.o: src/presentation/views/desktop/desktop_win.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/desktop_chrome.o: src/presentation/views/desktop/desktop_chrome.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
@@ -453,7 +455,7 @@ out/widget.o: src/presentation/views/widget/widget.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/cursor_data.o: src/presentation/graphics/cursor_data/cursor_data.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/font.o: src/presentation/graphics/font/font.c out/wallpaper.rgb $(PUB_HDRS) | build
+out/font.o: src/presentation/graphics/font/font.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/fb_console.o: src/presentation/graphics/fb_console/fb_console.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
@@ -470,7 +472,7 @@ out/icon48.rgba out/icon24.rgba &: tools/gen_icons.py tools/gen_asset_placeholde
 out/icons.o: src/presentation/graphics/icons/icons.s out/icon48.rgba out/icon24.rgba | build
 	$(CC64) -c src/presentation/graphics/icons/icons.s -o $@
 
-out/wallpaper.o: src/presentation/graphics/wallpaper/wallpaper.s out/wallpaper.rgb \
+out/wallpaper.o: src/presentation/graphics/wallpaper/wallpaper.s \
 		out/login_wallpaper.rgb out/login_wallpaper_alt.rgb | build
 	$(CC64) -c src/presentation/graphics/wallpaper/wallpaper.s -o $@
 
@@ -485,14 +487,11 @@ out/brand.o: src/presentation/graphics/brand/brand.s out/brand_logo.rgba out/bra
 		out/brand_name.rgba | build
 	$(CC64) -c src/presentation/graphics/brand/brand.s -o $@
 
-out/wallpaper.rgb: assets/backgrounds/default.png | build
-	$(PY) -c "from PIL import Image; im=Image.open('assets/backgrounds/default.png').convert('RGB'); im=im.resize((1920,1080), Image.Resampling.LANCZOS) if im.size!=(1920,1080) else im; open('out/wallpaper.rgb','wb').write(im.tobytes('raw','RGB'))"
+out/login_wallpaper.rgb: tools/ridges.py | build
+	$(PY) $< dark $@
 
-out/login_wallpaper.rgb: assets/backgrounds/login.jpg | build
-	$(PY) -c "from PIL import Image; im=Image.open('assets/backgrounds/login.jpg').convert('RGB'); im=im.resize((1920,1080), Image.Resampling.LANCZOS) if im.size!=(1920,1080) else im; open('out/login_wallpaper.rgb','wb').write(im.tobytes('raw','RGB'))"
-
-out/login_wallpaper_alt.rgb: assets/backgrounds/login_abstract.jpg | build
-	$(PY) -c "from PIL import Image; im=Image.open('assets/backgrounds/login_abstract.jpg').convert('RGB'); im=im.resize((1920,1080), Image.Resampling.LANCZOS) if im.size!=(1920,1080) else im; open('out/login_wallpaper_alt.rgb','wb').write(im.tobytes('raw','RGB'))"
+out/login_wallpaper_alt.rgb: tools/ridges.py | build
+	$(PY) $< light $@
 
 out/cordos.bin: $(KERNEL64_OBJS) linker64.ld
 	$(LD64) -T linker64.ld -m elf_x86_64 --build-id=none -o $@ $(KERNEL64_OBJS)
@@ -625,6 +624,9 @@ test: check-host out/i18n_gen.h src/include/ui/brand.h
 		src/presentation/views/desktop/desktop_chrome.c \
 		src/presentation/views/desktop/desktop_win.c -o out/test_display
 	out/test_display
+	gcc $(TEST_FLAGS) test/explorer.c src/presentation/views/explorer/explorer.c \
+		src/presentation/views/desktop/desktop_spot.c -o out/test_explorer
+	out/test_explorer
 	gcc $(TEST_FLAGS) test/login.c src/presentation/graphics/metrics/metrics.c -o out/test_login
 	out/test_login
 	gcc $(TEST_FLAGS) test/boot.c src/adapters/boot/multiboot2/multiboot2.c -o out/test_boot

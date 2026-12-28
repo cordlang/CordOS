@@ -60,7 +60,7 @@ def write_splash() -> None:
     try:
         from PIL import Image
 
-        splash = Image.new("RGB", (SPLASH_W, SPLASH_H), (0, 0, 0))
+        splash = Image.new("RGB", (SPLASH_W, SPLASH_H), (17, 27, 43))
         logo_path = ASSETS / "logo.png"
         name_path = ASSETS / "name.png"
         if logo_path.is_file():

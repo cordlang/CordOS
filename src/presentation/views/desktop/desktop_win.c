@@ -384,7 +384,9 @@ i32 win_open(enum win_kind kind)
     u32 screen_h = fb_height();
 
     for (i = 0; i < MAX_WIN; ++i) {
-        if (s_win[i].used && s_win[i].kind == kind && kind != WIN_TERM) {
+        if (s_win[i].used && s_win[i].kind == kind && (kind != WIN_TERM || s_win[i].minimized)) {
+            if (s_win[i].closing) continue;
+            s_win[i].minimized = false;
             s_win[i].rest_y = s_win[i].y;
             s_win[i].open_t = 255u;
             s_win[i].closing = false;
@@ -396,7 +398,7 @@ i32 win_open(enum win_kind kind)
         }
     }
     if (id < 0) {
-        id = (i32)s_z[0];
+        id = s_zcount ? (i32)s_z[0] : 0;
         win_close((u32)id);
     }
 
@@ -405,6 +407,10 @@ i32 win_open(enum win_kind kind)
     w->closing = false;
     w->open_t = 0;
     w->kind = kind;
+    w->minimized = false;
+    w->maximized = false;
+    w->offset = w->category = 0;
+    w->query[0] = 0;
     w->w = kind == WIN_POWER ? ui_px(440u)
                              : (kind == WIN_ACTIVITY ? ui_px(1040u) : ui_px(760u));
     if (kind == WIN_POWER) {
@@ -419,6 +425,10 @@ i32 win_open(enum win_kind kind)
     } else {
         w->h = ui_px(520u);
     }
+    if (kind == WIN_FILES) {
+        w->w = ui_at_least(1230u, 780u);
+        w->h = ui_at_least(664u, 520u);
+    }
     /* Fixed-size text, controls and the task list set a lower bound. */
     u32 min_w = kind == WIN_POWER ? 400u : (kind == WIN_ACTIVITY ? 880u : 660u);
     u32 min_h = kind == WIN_POWER ? 240u : (kind == WIN_ACTIVITY ? 560u :
@@ -428,7 +438,7 @@ i32 win_open(enum win_kind kind)
     if (w->w + 40u > screen_w) {
         w->w = screen_w > 40u ? screen_w - 40u : screen_w;
     }
-    u32 reserved_h = DOCK_H + DOCK_M + 16u;
+    u32 reserved_h = DOCK_H + DOCK_M + STAT_H + 16u;
     if (screen_h > reserved_h && w->h > screen_h - reserved_h) {
         w->h = screen_h - reserved_h;
     }
@@ -439,7 +449,8 @@ i32 win_open(enum win_kind kind)
         u32 reserved = DOCK_H + DOCK_M + w->h;
         w->rest_y = screen_h > reserved ? (i32)((screen_h - reserved) / 2u) : 0;
     }
-    if (w->w + 40u == screen_w) w->x = 20;
+    w->x = (i32)((screen_w - w->w) / 2u);
+    w->rest_y = (i32)((screen_h - DOCK_H - DOCK_M - w->h + STAT_H) / 2u);
     clamp_win(w);
     w->y = w->rest_y + (i32)WIN_LIFT;
     w->file_sel = kind == WIN_ACTIVITY ? 0u : 0xFFFFFFFFu;
@@ -778,7 +789,14 @@ static struct rgb act_color(u32 i)
         { 0xE8, 0xA2, 0x3A }
     };
 
-    return i < ACT_N ? cols[i] : THEME_ACCENT;
+    if (!i || i >= ACT_N) return THEME_ACCENT;
+    struct rgb color = cols[i];
+    if (ui_light) {
+        color.r = color.r * 3 / 5;
+        color.g = color.g * 3 / 5;
+        color.b = color.b * 3 / 5;
+    }
+    return color;
 }
 
 static void draw_monitor(struct window *win)
@@ -1104,32 +1122,11 @@ static void draw_win_body(struct window *w, u32 id)
 {
     u32 bx = (u32)w->x;
     u32 by = (u32)w->y;
-    u32 max_x = bx + w->w - 8u;
     u32 i;
 
     (void)id;
     if (w->kind == WIN_FILES) {
-        u32 py = by + TITLE_H + 12u;
-        draw_text(bx + 16, py, i18n(MSG_FILES_TITLE), THEME_FG_DIM, 1);
-        py += FILE_ROW;
-        for (i = 0; i < s_files.count && py + FILE_ROW <= by + w->h; ++i) {
-            bool on = (w->file_sel == i) || (s_hover == HIT_FILE + i);
-            if (on) {
-                draw_round_fill(bx + 12, py, 188, FILE_ROW - 2u, 10,
-                                THEME_HOVER, 220u);
-            }
-            draw_text_clip(bx + 20,
-                           py + (FILE_ROW > FONT_HEIGHT ? (FILE_ROW - FONT_HEIGHT) / 2u
-                                                        : 0),
-                           bx + 188, s_files.names[i],
-                           on ? THEME_ACCENT : THEME_FG, 1);
-            py += FILE_ROW;
-        }
-        fb_fill_rect(bx + 210, by + TITLE_H + 12u, 1, w->h - TITLE_H - 24u,
-                     THEME_BORDER.r, THEME_BORDER.g, THEME_BORDER.b);
-        draw_text_clip(bx + 222, by + TITLE_H + 18u, max_x,
-                       w->preview[0] != '\0' ? w->preview : i18n(MSG_FILE_PREVIEW),
-                       THEME_FG, 1);
+        explorer_draw(w);
     } else if (w->kind == WIN_TERM) {
         u32 py = by + TITLE_H + 12u;
         draw_round_fill(bx + 10, by + TITLE_H + 6u, w->w - 20u,
@@ -1256,7 +1253,7 @@ static void draw_win_body(struct window *w, u32 id)
         draw_monitor(w);
     } else if (w->kind == WIN_ABOUT) {
         u32 py = by + TITLE_H + 12u;
-        draw_text(bx + 24, py, name_os, THEME_FG, 2);
+        brand_wordmark(bx + 24, py, 184, 48, 255);
         py += FONT_TITLE_H + 8u;
         draw_text(bx + 24, py, version_os, THEME_FG_DIM, 1);
         py += FONT_LINE;
@@ -1321,6 +1318,8 @@ void clamp_win(struct window *w)
     if (w->rest_y < 0) w->rest_y = 0;
     if ((u32)w->x > max_x) w->x = (i32)max_x;
     if ((u32)w->rest_y > max_y) w->rest_y = (i32)max_y;
+    if (max_y >= STAT_H + 4u && w->rest_y < (i32)STAT_H + 4)
+        w->rest_y = (i32)STAT_H + 4;
     w->y = w->rest_y;
 }
 

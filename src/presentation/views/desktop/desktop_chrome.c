@@ -1,8 +1,9 @@
+#include "brand.h"
 #include "desktop_priv.h"
 
-static const struct rgb DESK_WHITE = { 0xF7, 0xF8, 0xFA };
-static const struct rgb DESK_INK   = { 0x1A, 0x1A, 0x1C };
-static const struct rgb DESK_MUTED = { 0x4A, 0x4A, 0x52 };
+
+
+
 
 static void date_refresh(u8 day, u8 mon)
 {
@@ -121,9 +122,9 @@ void status_geom(u32 *x, u32 *y, u32 *w, u32 *h)
     u32 bat = 22u;
 
     *h = STAT_H;
-    *w = 12u + bat + 12u;
+    *w = 94u + bat;
     *x = fb_width() > *w + 22u ? fb_width() - *w - 22u : 8u;
-    *y = 18u;
+    *y = 2u;
 }
 
 void icon_geom(u32 i, u32 *x, u32 *y, u32 *w, u32 *h)
@@ -225,7 +226,7 @@ static void draw_desktop_icons(void)
         }
         ix = x + (w > 48u ? (w - 48u) / 2u : 0);
         iy = y + (h - FONT_HEIGHT - 48u) / 3u;
-        draw_icon(ix, iy, 48, icons[i], hot ? THEME_ACCENT : DESK_INK);
+        draw_icon(ix, iy, 48, icons[i], hot ? THEME_ACCENT : THEME_FG);
         const char *text = i18n(labels[i]);
         u32 lw = draw_text_width(text, 1) + 16u;
         if (lw > w) lw = w;
@@ -257,10 +258,9 @@ static void draw_status(void)
     bool hot = (s_hover == HIT_STATUS);
 
     status_geom(&sx, &sy, &sw, &sh);
-    draw_round_fill_hard(sx, sy, sw, sh, sh / 2u, THEME_GLASS, hot ? 240u : 230u);
-    draw_icon(sx + (sw > bat ? (sw - bat) / 2u : 0),
-              sy + (sh > bat ? (sh - bat) / 2u : 0),
-              bat, battery_icon(), DESK_WHITE);
+    if (hot) draw_round_fill(sx, sy, sw, sh, 8, THEME_HOVER, 220);
+    draw_icon(sx + 6u, sy + (sh - bat) / 2u, bat, battery_icon(), THEME_FG);
+    draw_fit(sx + 32u, sy, sw - 32u, sh, s_clock, THEME_FG, true);
 }
 
 void draw_dock(void)
@@ -279,12 +279,10 @@ void draw_dock(void)
 void draw_dock_icons(void)
 {
     const enum ui_icon apps[DOCK_APPS] = {
-        UI_ICON_LAUNCHER, UI_ICON_FILES, UI_ICON_TERM,
-        UI_ICON_SETTINGS, UI_ICON_ABOUT, UI_ICON_ACTIVITY, UI_ICON_CAMERA
+        UI_ICON_LAUNCHER, UI_ICON_LAUNCHER, UI_ICON_FILES, UI_ICON_TERM, UI_ICON_SETTINGS
     };
     const enum win_kind kinds[DOCK_APPS] = {
-        WIN_FILES, WIN_FILES, WIN_TERM, WIN_SETTINGS, WIN_ABOUT, WIN_ACTIVITY,
-        WIN_CAMERA
+        WIN_FILES, WIN_FILES, WIN_FILES, WIN_TERM, WIN_SETTINGS
     };
     u32 dx;
     u32 dy;
@@ -308,7 +306,7 @@ void draw_dock_icons(void)
             run = false;
         } else {
             hot = (s_hover == HIT_DOCK + (i - 1u));
-            run = dock_app_running(kinds[i]);
+            run = i == 1u ? s_spot : dock_app_running(kinds[i]);
         }
         if (hot) {
             lift = DOCK_LIFT;
@@ -316,7 +314,19 @@ void draw_dock_icons(void)
                             DOCK_SLOT > 12u ? DOCK_SLOT - 12u : 0u, dh > 16u ? dh - 16u : 0u, 14u, THEME_HOVER, 170u);
         }
         col = (i == 0u) ? THEME_ACCENT : (hot ? THEME_ACCENT : THEME_FG);
-        draw_icon(ix, iy > lift ? iy - lift : 0, DOCK_ICON, apps[i], col);
+        iy = iy > lift ? iy - lift : 0;
+        if (!i) {
+            fb_blit_rgba_scaled_a(brand_login_rgba, BRAND_LOGIN_W, BRAND_LOGIN_H,
+                                  ix - 4u, iy - 4u, DOCK_ICON + 8u, DOCK_ICON + 8u, 255);
+        } else if (i == 1u) {
+            u32 r = DOCK_ICON / 3u;
+            draw_round_fill(ix, iy, r*2, r*2, r, col, 255);
+            draw_round_fill(ix+2, iy+2, r*2-4, r*2-4, r-2, hot ? THEME_HOVER : THEME_GLASS, 255);
+            for (u32 k = 0; k < r; ++k)
+                draw_round_fill(ix+2*r-3+k, iy+2*r-3+k, 3, 3, 1, col, 255);
+        } else {
+            draw_icon(ix, iy, DOCK_ICON, apps[i], col);
+        }
         if (run) {
             u32 dot = sx + (DOCK_SLOT > 6u ? (DOCK_SLOT - 6u) / 2u : 0);
             draw_round_fill(dot, dy + dh - 11u, 6u, 6u, 3u, THEME_ACCENT, 255u);
@@ -422,15 +432,9 @@ static void draw_ctx(void)
 
 void paint_desktop_base(void)
 {
-    u32 w = fb_width();
-
     draw_bg_atmosphere();
-    fb_overlay(THEME_BG0.r, THEME_BG0.g, THEME_BG0.b, 18u);
-    if (w > 720u) {
-        draw_text(24u, 22u, name_os, DESK_MUTED, 1);
-    }
-    draw_text_centered(w / 2u, 18u, s_clock, DESK_INK, 2);
-    draw_text_centered(w / 2u, 18u + FONT_HEIGHT * 2u + 4u, s_date, DESK_MUTED, 1);
+    draw_round_fill_hard(0, 0, fb_width(), STAT_H + 4u, 0, THEME_GLASS, 244);
+    brand_wordmark(20, 6, (STAT_H - 8u) * BRAND_NAME_W / BRAND_NAME_H, STAT_H - 8u, 255);
     draw_desktop_icons();
     draw_status();
 }

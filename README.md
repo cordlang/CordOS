@@ -32,7 +32,7 @@
 
 ## Qué es
 
-CordOS es un kernel **x86_64** compilado como software `freestanding`: escribe el framebuffer, atiende el teclado y el ratón, y pinta su propia interfaz. Arranca con GRUB (Multiboot2), elige idioma, muestra un splash, pide sesión y abre un escritorio con ventanas, dock y Spotlight.
+CordOS es un kernel **x86_64** compilado como software `freestanding`: escribe el framebuffer, atiende el teclado y el ratón, y pinta su propia interfaz. Arranca con GRUB (Multiboot2), anima el logotipo, permite elegir idioma, pide sesión y abre un escritorio con ventanas, dock y Spotlight.
 
 No es un fork. No reutiliza drivers ni syscalls de otro sistema. Lo que corre en la máquina es código de este árbol.
 
@@ -40,7 +40,7 @@ No es un fork. No reutiliza drivers ni syscalls de otro sistema. Lo que corre en
 
 | Superficie | Qué ves |
 |---|---|
-| **Sesión** | Idioma → splash → login → escritorio |
+| **Sesión** | Animación → idioma → inicio de sesión → escritorio |
 | **Apps** | Archivos, Terminal, Ajustes, Acerca de, Actividad, Cámara |
 | **Escritorio** | Dock, Spotlight, portapapeles, PrintScreen, lock (Win+L / Ctrl+L) |
 | **Kernel** | PMM, VMM, heap, tareas, syscalls, VFS / NosFS |
@@ -48,6 +48,24 @@ No es un fork. No reutiliza drivers ni syscalls de otro sistema. Lo que corre en
 | **Idioma** | Español e inglés en UI y shell |
 
 Cuenta de desarrollo: usuario `admin`, contraseña `admin`.
+
+## Escritorio y apariencia
+
+Pulsa el logotipo en el dock para ver las aplicaciones. La lupa y Ctrl+Espacio
+abren Spotlight. Los tres botones de cada ventana permiten minimizar, maximizar
+o restaurar y cerrar. Vuelve a abrir la aplicación para recuperar una ventana
+minimizada.
+
+En Ajustes, pulsa una miniatura o usa las flechas izquierda y derecha para
+elegir Oscuro o Claro. El menú contextual del escritorio también ofrece los
+dos temas. Cada tema incluye un paisaje. El medio de arranque empieza en
+oscuro salvo que se indique `theme=light` en la línea Multiboot2. Una vez
+montado el disco se carga la preferencia guardada.
+
+En Archivos escribe para filtrar por nombre, usa Retroceso para borrar y
+las flechas arriba y abajo para recorrer los resultados. Inicio muestra la
+raíz del volumen. Texto e Imágenes filtran por extensión. El explorador muestra
+hasta 16 entradas con su tamaño en bytes y una vista previa de texto.
 
 ## Arrancar
 
@@ -67,7 +85,7 @@ La ISO queda en `dist/cordos.iso`. El serial del kernel, en `out/serial.log`.
 Toolchain 64: `x86_64-elf-gcc` / `x86_64-elf-ld` (recomendado en `~/opt/cross64`). En Windows el build x86_64 va por WSL.
 
 ```bash
-make                          # x86_64 → dist/cordos.iso
+make -B                       # x86_64 → dist/cordos.iso
 make -B test-all              # pruebas en host, kernels x86_64 e i386 y BIOS
 make check                    # Multiboot2 + tests de host
 make run                      # QEMU (ciclos rápidos / serial)

@@ -60,7 +60,7 @@ def main() -> None:
     login.save(os.path.join(ASSETS, "login.png"), "PNG")
     name.save(os.path.join(ASSETS, "name.png"), "PNG")
 
-    splash = Image.new("RGB", (SPLASH_W, SPLASH_H), (0, 0, 0))
+    splash = Image.new("RGB", (SPLASH_W, SPLASH_H), (17, 27, 43))
     lx = (SPLASH_W - logo.width) // 2
     ly = SPLASH_H // 2 - logo.height // 2 - 48
     nx = (SPLASH_W - name.width) // 2

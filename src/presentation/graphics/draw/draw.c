@@ -10,13 +10,13 @@
 #include "wallpaper.h"
 
 static u8 *s_frost;
-static u8 *s_frost_desk;
 static u8 *s_frost_login;
 static u8 *s_frost_login_alt;
 static bool s_frost_ok;
 static u32 s_login_wp;
+bool ui_light;
 static u32 s_desk_wp;
-static u32 s_icon_style = ICON_STYLE_BOLD;
+static u32 s_icon_style = ICON_STYLE_LINEAR;
 
 static u32 clamp_rad(u32 w, u32 h, u32 rad)
 {
@@ -376,12 +376,12 @@ void draw_quality_init(void)
     u32 pages;
 
     s_frost = NULL;
-    s_frost_desk = NULL;
     s_frost_login = NULL;
     s_frost_login_alt = NULL;
     s_frost_ok = false;
     s_login_wp = LOGIN_WP_DEFAULT;
     s_desk_wp = DESK_WP_DEFAULT;
+    ui_light = false;
     pages = (u32)((dw * dh * 3u + PAGE_SIZE - 1u) / PAGE_SIZE);
     {
         u64 phys = pmm_alloc_contiguous(pages);
@@ -393,15 +393,12 @@ void draw_quality_init(void)
     {
         u64 phys = pmm_alloc_contiguous(pages);
         if (phys == 0) {
+            pmm_free_contiguous((u64)small, pages);
             return;
         }
         tmp = (u8 *)phys;
     }
 
-    s_frost_desk = frost_alloc();
-    if (s_frost_desk != NULL) {
-        frost_fill(s_frost_desk, wallpaper_rgb, small, tmp);
-    }
     s_frost_login = frost_alloc();
     if (s_frost_login != NULL) {
         frost_fill(s_frost_login, wallpaper_login_rgb, small, tmp);
@@ -410,7 +407,9 @@ void draw_quality_init(void)
     if (s_frost_login_alt != NULL) {
         frost_fill(s_frost_login_alt, wallpaper_login_alt_rgb, small, tmp);
     }
-    s_frost = s_frost_login != NULL ? s_frost_login : s_frost_desk;
+    pmm_free_contiguous((u64)tmp, pages);
+    pmm_free_contiguous((u64)small, pages);
+    s_frost = s_frost_login;
     s_frost_ok = s_frost != NULL;
 }
 
@@ -426,7 +425,7 @@ void draw_bg_atmosphere(void)
         frost_use(s_frost_login_alt);
         fb_blit_rgb_cover(wallpaper_login_alt_rgb, WALLPAPER_W, WALLPAPER_H);
     } else {
-        frost_use(s_frost_login != NULL ? s_frost_login : s_frost_desk);
+        frost_use(s_frost_login);
         fb_blit_rgb_cover(wallpaper_login_rgb, WALLPAPER_W, WALLPAPER_H);
     }
 }
@@ -451,6 +450,7 @@ void wallpaper_set_desk(u32 id)
         id = DESK_WP_DEFAULT;
     }
     s_desk_wp = id;
+    ui_light = id == DESK_WP_ABSTRACT;
     (void)persist_set_u32("desk_wp", id);
 }
 
@@ -975,7 +975,7 @@ void draw_icon_styled(u32 x, u32 y, u32 size, enum ui_icon icon, struct rgb colo
         style = ICON_STYLE_BOLD;
     }
 
-    if (size <= 28u) {
+    if (size <= 36u) {
         src = icon24_rgba[style][icon];
         dim = ICON_PX_SM;
     } else {
@@ -1113,6 +1113,8 @@ void draw_surface(u32 x, u32 y, u32 w, u32 h, u32 rad, bool focused)
     if (w < 8u || h < 8u) {
         return;
     }
+    if (focused && x >= 3u)
+        draw_round_fill(x - 3u, y + 4u, w + 6u, h, rad + 3u, THEME_SHADOW, 35u);
     draw_round_fill_hard(x, y, w, h, rad, THEME_GLASS, 255u);
     draw_edge_lines(x, y, w, h, rad, ring);
 }
@@ -1170,6 +1172,10 @@ void draw_window_frame(u32 x, u32 y, u32 w, u32 h, const char *title,
               icon, focused ? THEME_FG : THEME_FG_DIM);
 
     draw_window_close_rect(x, y, w, &cx, &cy, &cs);
+    u32 mid = cy + cs / 2u;
+    draw_round_fill(cx - 64, mid, 16, 2, 1, THEME_FG_DIM, 255);
+    draw_round_fill(cx - 28, mid-7, 15, 15, 3, THEME_FG_DIM, 255);
+    draw_round_fill(cx - 26, mid-5, 11, 11, 1, head, 255);
     vis = 24u;
     if (vis > cs) {
         vis = cs;
@@ -1185,8 +1191,8 @@ void draw_window_frame(u32 x, u32 y, u32 w, u32 h, const char *title,
 
     ty = y + (bar > FONT_HEIGHT ? (bar - FONT_HEIGHT) / 2u : 0u);
     tw = draw_text_width(label, 1);
-    title_x = x + (w > tw ? (w - tw) / 2u : 14u);
-    title_max = cx > 8u ? cx - 8u : x + w;
+    title_x = x + (tw + 56u < w ? 52u : 42u);
+    title_max = cx > 80u ? cx - 80u : x + w;
     if (title_x < x + 42u) {
         title_x = x + 42u;
     }

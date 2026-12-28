@@ -49,7 +49,7 @@ static int spot_fold_eq_at(const char *hay, const char *needle, u32 off)
     return 1;
 }
 
-static int spot_match(const char *hay, const char *needle)
+int spot_match(const char *hay, const char *needle)
 {
     u32 i;
 
@@ -183,6 +183,7 @@ void spot_activate(u32 index)
         i32 id = win_open(WIN_FILES);
 
         if (id >= 0) {
+            explorer_filter(&s_win[id], 0);
             files_preview(&s_win[id], hit.arg);
         }
     }

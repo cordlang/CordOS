@@ -65,7 +65,8 @@ Pillow. Ejecuta desde la raíz en un árbol limpio para evitar binarios antiguos
 
 ```sh
 make -B -j4 test-all
-python3 test/qemu_ui.py
+CORD_THEME=dark python3 test/qemu_ui.py
+CORD_THEME=light python3 test/qemu_ui.py
 ```
 
 Puedes indicar los comandos con argumentos mediante las variables `QEMU` y
@@ -75,15 +76,15 @@ crea una cuenta desechable, inicia sesión y abre la terminal desde Spotlight.
 Comprueba que los fotogramas tengan 640×480 y contenido visible, que aparezcan
 los mensajes de sesión y terminal y que el intérprete responda una vez al
 comando de prueba sin errores de comando desconocido. Si falla, revisa
-`out/qemu-ui/serial.log` y las capturas. En equipos lentos el teclado simulado
+`out/qemu-ui/<tema>/serial.log` y las capturas. En equipos lentos el teclado simulado
 puede adelantarse a la interfaz.
 
-Revisa manualmente los PNG en orden. La primera pantalla debe ofrecer idiomas.
+Revisa manualmente los PNG en orden. Tras la animación debe aparecer el selector de idioma.
 Los campos deben mostrar el cursor dentro del fondo y ocultar la contraseña.
 El botón para omitir la red debe ser accesible. El escritorio debe aparecer
 tras la autenticación. La búsqueda debe mostrar filas separadas y la terminal
 debe conservar la entrada y la respuesta. En Ajustes deben quedar visibles
-los idiomas, ambos fondos, los cuatro estilos, el volumen, Probar y el cierre.
+los idiomas, ambos temas, los cuatro estilos, el volumen, Probar y el cierre.
 Una imagen con contenido puede tener solapamientos aunque el script pase.
 
 ## Regresiones cubiertas
@@ -100,3 +101,25 @@ Una imagen con contenido puede tener solapamientos aunque el script pase.
   que se ofrece el inicio de sesión sin repetir el asistente. Sin disco la
   sesión es temporal. Una tarjeta de red sin enlace debe permitir continuar
   y una cámara ausente debe mostrar un aviso.
+
+
+## Recorrido completo de los dos temas
+
+Cada ejecución deja los PNG y el registro serie en `out/qemu-ui/<tema>/`.
+La prueba mide el brillo medio antes y después de cambiar de tema con las
+flechas y verifica la restauración. Comprueba también la vuelta al escritorio
+después del bloqueo y espera la señal de apagado y la salida de QEMU.
+
+Revisa las capturas de Archivos. Al escribir `zzz` deben desaparecer los
+archivos de la imagen de inicio y aparecer el mensaje sin resultados. Al
+borrar la búsqueda y pulsar abajo deben cambiar la selección y la vista
+previa. En Actividad las gráficas deben ser legibles en ambas paletas. En la
+máquina sin cámara debe aparecer el aviso. Estas comprobaciones son visuales.
+
+Para evaluar el ratón, abre Archivos, maximiza, restaura, minimiza y vuelve
+a abrir desde el dock. Comprueba que se conserva el filtro, que la barra
+superior y el dock quedan libres y que se recupera el tamaño anterior.
+
+La prueba nativa `test/explorer.c` verifica filtros, búsqueda sin resultados,
+límites del campo, correspondencia entre filas y clics y desplazamiento por
+teclado hasta ambos extremos de una lista de 16 archivos.

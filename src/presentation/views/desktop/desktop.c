@@ -63,7 +63,7 @@ void desktop_run(void)
     s_ctx = false;
     s_ctx_x = 0;
     s_ctx_y = 0;
-    s_show_icons = true;
+    s_show_icons = false;
     s_drag = -1;
     s_hover = HIT_NONE;
     s_logout = false;

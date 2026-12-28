@@ -42,10 +42,10 @@ static u32 login_px(u32 base)
 #define HIT_POWER    3u
 #define HIT_USER     4u
 
-static const struct rgb LOGIN_WHITE = { 0xF7, 0xF8, 0xFA };
-static const struct rgb LOGIN_MUTED = { 0xC4, 0xC8, 0xD0 };
-static const struct rgb LOGIN_INK   = { 0x1A, 0x1A, 0x1C };
-static const struct rgb LOGIN_GLASS = { 0x1C, 0x24, 0x30 };
+#define LOGIN_WHITE THEME_FG
+#define LOGIN_MUTED THEME_FG_DIM
+#define LOGIN_INK THEME_FG
+#define LOGIN_GLASS THEME_FIELD
 #define LOGIN_PLACE_H ui_at_least(18u, 18u)
 
 struct login_draw {
@@ -366,14 +366,14 @@ static void paint_login_screen(const struct login_draw *d)
 
     fb_compose_begin();
     draw_bg_login();
-    fb_overlay(4, 10, 22, 22u);
+
 
     /* The wallpaper can have both black and white regions. */
     u32 panel = g.pass_w + 80u;
     if (panel > w) panel = w;
     draw_round_fill((w - panel) / 2u, g.logo_y - 8u, panel,
                     g.pass_y + g.pass_h + 24u - g.logo_y, 28u,
-                    LOGIN_WHITE, 224u);
+                    THEME_GLASS, 248u);
     date_w = draw_text_width(date, 1);
     clock_w = draw_text_width(clock, 2);
     {
@@ -656,8 +656,8 @@ static bool gfx_login(void)
                     cursor_hide();
                     fb_compose_begin();
                     draw_bg_login();
-                    fb_overlay(6, 8, 12, 140u);
-                    draw_text(48, 120, i18n(MSG_POWER_MSG), LOGIN_INK, 1);
+                    brand_wordmark((fb_width() - 192u)/2u, fb_height()/2u - 60u, 192u, 50u, 255);
+                    draw_text_centered(fb_width()/2u, fb_height()/2u + 16u, i18n(MSG_POWER_MSG), THEME_FG, 1);
                     fb_compose_present();
                     login_wait_ms(250u);
                     machine_power_off();

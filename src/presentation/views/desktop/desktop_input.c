@@ -165,6 +165,8 @@ u32 hit_test(i32 px, i32 py)
             u32 cs;
 
             draw_window_close_rect((u32)wx, (u32)wy, w->w, &cx, &cy, &cs);
+            if (in_rect(px, py, (i32)cx-72, cy, 32, cs)) return HIT_MIN + id;
+            if (in_rect(px, py, (i32)cx-36, cy, 32, cs)) return HIT_MAX + id;
             if (in_rect(px, py, (i32)cx, (i32)cy, (i32)cs, (i32)cs)) {
                 return HIT_CLOSE + id;
             }
@@ -173,15 +175,8 @@ u32 hit_test(i32 px, i32 py)
             return HIT_TITLE + id;
         }
         if (w->kind == WIN_FILES) {
-            u32 f;
-            for (f = 0; f < s_files.count; ++f) {
-                if (in_rect(px, py, wx + 12,
-                            wy + (i32)TITLE_H + 12 + (i32)FILE_ROW +
-                                (i32)f * (i32)FILE_ROW,
-                            188, (i32)FILE_ROW)) {
-                    return HIT_FILE + f;
-                }
-            }
+            u32 hit = explorer_hit(w, px - wx, py - wy);
+            if (hit) return hit;
         }
         if (w->kind == WIN_SETTINGS) {
             u32 lang_y;
@@ -339,7 +334,10 @@ enum cursor_kind desktop_cursor_kind(u32 hit)
         (hit >= HIT_SPOT_ROW && hit < HIT_SPOT_ROW + SPOT_MAX)) {
         return CURSOR_KIND_POINTER;
     }
-    if (hit >= HIT_CLOSE && hit < HIT_CLOSE + MAX_WIN) {
+    if ((hit >= HIT_MIN && hit < HIT_MIN + MAX_WIN) ||
+        (hit >= HIT_MAX && hit < HIT_MAX + MAX_WIN) ||
+        (hit >= HIT_CATEGORY && hit < HIT_CATEGORY + 3) ||
+        (hit >= HIT_CLOSE && hit < HIT_CLOSE + MAX_WIN)) {
         return CURSOR_KIND_POINTER;
     }
     if (hit >= HIT_FILE && hit < HIT_FILE + MAX_FILES) {
@@ -374,8 +372,8 @@ static void power_halt(void)
     cursor_hide();
     fb_compose_begin();
     draw_bg_atmosphere();
-    draw_text(48, 120, name_os, THEME_INK, 2);
-    draw_text(48, 180, i18n(MSG_POWER_MSG), THEME_INK, 1);
+    brand_wordmark((fb_width() - 192u) / 2u, fb_height() / 2u - 60u, 192u, 50u, 255);
+    draw_text_centered(fb_width() / 2u, fb_height() / 2u + 16u, i18n(MSG_POWER_MSG), THEME_FG, 1);
     cursor_invalidate();
     fb_compose_present();
     machine_power_off();
@@ -417,10 +415,8 @@ void handle_click(u32 hit, bool dbl)
         action_open(hit - HIT_MENU);
         return;
     }
-    if (hit >= HIT_DOCK && hit < HIT_DOCK + ICON_COUNT) {
-        if (dbl) {
-            action_open(hit - HIT_DOCK);
-        }
+    if (hit >= HIT_DOCK && hit < HIT_DOCK + DOCK_APPS - 1u) {
+        /* Routed on release by desktop_widgets. */
         return;
     }
     if (hit >= HIT_ICON && hit < HIT_ICON + ICON_COUNT) {
@@ -433,9 +429,41 @@ void handle_click(u32 hit, bool dbl)
         win_request_close(hit - HIT_CLOSE);
         return;
     }
+    if (hit >= HIT_MIN && hit < HIT_MIN + MAX_WIN) {
+        u32 id = hit - HIT_MIN, n = 0;
+        s_win[id].minimized = true;
+        for (u32 j = 0; j < s_zcount; ++j)
+            if (s_z[j] != id) s_z[n++] = s_z[j];
+        s_zcount = n;
+        return;
+    }
+    if (hit >= HIT_MAX && hit < HIT_MAX + MAX_WIN) {
+        u32 id = hit - HIT_MAX;
+        struct window *win = &s_win[id];
+        z_raise(id);
+        if (win->maximized) {
+            win->x = win->old_x;
+            win->rest_y = win->old_y;
+            win->w = win->old_w;
+            win->h = win->old_h;
+        } else {
+            win->old_x = win->x;
+            win->old_y = win->rest_y;
+            win->old_w = win->w;
+            win->old_h = win->h;
+            win->x = 0;
+            win->rest_y = STAT_H + 4u;
+            win->w = fb_width();
+            win->h = fb_height() - STAT_H - DOCK_H - DOCK_M - 12u;
+        }
+        win->maximized = !win->maximized;
+        clamp_win(win);
+        return;
+    }
     if (hit >= HIT_TITLE && hit < HIT_TITLE + MAX_WIN) {
         u32 id = hit - HIT_TITLE;
         z_raise(id);
+        if (s_win[id].maximized) return;
         s_drag = (i32)id;
         s_dx = mouse_x() - s_win[id].x;
         s_dy = mouse_y() - s_win[id].y;
@@ -462,11 +490,24 @@ void handle_click(u32 hit, bool dbl)
         z_raise(hit - HIT_BODY);
         return;
     }
+    if (hit >= HIT_CATEGORY && hit < HIT_CATEGORY + 3u) {
+        for (u32 j = 0; j < MAX_WIN; ++j) {
+            if (s_win[j].used && s_win[j].kind == WIN_FILES) {
+                z_raise(j);
+                explorer_filter(&s_win[j], hit - HIT_CATEGORY);
+                break;
+            }
+        }
+        return;
+    }
     if (hit >= HIT_FILE && hit < HIT_FILE + MAX_FILES) {
-        i32 top = z_top();
-        if (top >= 0 && s_win[top].kind == WIN_FILES) {
-            files_preview(&s_win[top], hit - HIT_FILE);
-            s_file_drag = (i32)(hit - HIT_FILE);
+        for (u32 j = 0; j < MAX_WIN; ++j) {
+            if (s_win[j].used && s_win[j].kind == WIN_FILES && !s_win[j].closing) {
+                z_raise(j);
+                files_preview(&s_win[j], hit - HIT_FILE);
+                s_file_drag = (i32)(hit - HIT_FILE);
+                break;
+            }
         }
         return;
     }
@@ -780,6 +821,14 @@ void handle_key(u32 key)
         return;
     }
     w = &s_win[top];
+    if (w->kind == WIN_SETTINGS && (key == KEY_LEFT || key == KEY_RIGHT)) {
+        wallpaper_apply(key == KEY_RIGHT ? DESK_WP_ABSTRACT : DESK_WP_DEFAULT);
+        return;
+    }
+    if (w->kind == WIN_FILES) {
+        explorer_key(w, key);
+        return;
+    }
     if (w->kind != WIN_TERM) {
         return;
     }
@@ -908,10 +957,9 @@ bool desktop_widgets(void)
             } else {
                 s_menu = false;
                 s_ctx = false;
-                if (is_double_click(HIT_DOCK + (i - 1u))) {
-                    action_open(i - 1u);
-                    need_full = true;
-                }
+                if (i == 1u) spot_open();
+                else action_open(i - 2u);
+                need_full = true;
             }
         }
     }

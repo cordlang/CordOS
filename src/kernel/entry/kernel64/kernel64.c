@@ -1,6 +1,7 @@
 #include "compositor.h"
 #include "config.h"
 #include "draw.h"
+#include "wallpaper.h"
 #include "fb.h"
 #include "gdt.h"
 #include "heap.h"
@@ -29,6 +30,23 @@
 
 extern char _kernel_start[];
 extern char _kernel_end[];
+
+/* Optional live-media default. A saved preference wins once storage mounts. */
+static bool light_boot(void *info)
+{
+    const struct multiboot2_tag *tag = multiboot2_find_tag(info, MULTIBOOT2_TAG_TYPE_CMDLINE);
+    const char key[] = "theme=light";
+    if (!tag || tag->size <= sizeof(*tag)) return false;
+    const char *s = ((const struct multiboot2_tag_string *)tag)->string;
+    u32 len = tag->size - sizeof(*tag);
+    for (u32 i = 0; i < len && s[i] && len-i >= sizeof(key); ++i) {
+        if (i && s[i-1] != ' ') continue;
+        u32 j = 0;
+        while (j < sizeof(key)-1 && s[i+j] == key[j]) ++j;
+        if (j == sizeof(key)-1 && (!s[i+j] || s[i+j] == ' ')) return true;
+    }
+    return false;
+}
 
 static void init_interrupts(void)
 {
@@ -76,6 +94,11 @@ void kmain64(void *mb2_addr)
     if (fb_available()) {
         mouse_set_bounds(fb_width(), fb_height());
         draw_quality_init();
+        if (light_boot(mb2_addr)) {
+            wallpaper_set_login(LOGIN_WP_ABSTRACT);
+            wallpaper_set_desk(DESK_WP_ABSTRACT);
+        }
+        serial_write("ui: splash\n");
         ui_comp_init();
         /* One continuous splash — do not paint a partial bar before begin. */
         session_splash_begin();

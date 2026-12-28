@@ -41,8 +41,8 @@
 #define DOCK_H ui_at_least(66u, 44u)
 #define DOCK_SLOT  dock_slot_width()
 #define DOCK_PADX  ui_px(18u)
-#define DOCK_APPS  7u
-#define DOCK_ICON (ui_at_least(40u, 26u) < DOCK_SLOT ? ui_at_least(40u, 26u) : DOCK_SLOT)
+#define DOCK_APPS  5u
+#define DOCK_ICON (ui_at_least(32u, 24u) < DOCK_SLOT ? ui_at_least(32u, 24u) : DOCK_SLOT)
 #define DESK_TOP   ui_px(118u)
 #define STAT_H ui_at_least(36u, 32u)
 #define TITLE_H UI_TITLE_HEIGHT
@@ -136,6 +136,13 @@ struct window {
     u8 open_t;
     bool closing;
     u32 file_sel;
+    char query[33];
+    u32 category;
+    u32 offset;
+    bool minimized;
+    bool maximized;
+    i32 old_x, old_y;
+    u32 old_w, old_h;
     char preview[360];
     char term_lines[TERM_ROWS][TERM_COLS + 1];
     u32 term_count;
@@ -161,6 +168,14 @@ struct spot_item {
     char title[36];
 };
 
+#define HIT_CATEGORY 0x750u
+#define HIT_MIN 0x760u
+#define HIT_MAX 0x770u
+int spot_match(const char *hay, const char *needle);
+void explorer_draw(struct window *w);
+u32 explorer_hit(struct window *w, u32 x, u32 y);
+void explorer_key(struct window *w, u32 key);
+void explorer_filter(struct window *w, u32 category);
 struct file_acc {
     char names[MAX_FILES][33];
     u32 sizes[MAX_FILES];

@@ -3,36 +3,36 @@
 
 #include "types.h"
 
-/* Night instrument on glass (THEME_FG). Wallpaper chrome is THEME_INK.
- * Static — never sampled from the background. */
 struct rgb {
     u8 r;
     u8 g;
     u8 b;
 };
 
-static const struct rgb THEME_BG0     = { 0x0E, 0x14, 0x1B };
-static const struct rgb THEME_BG1     = { 0x18, 0x22, 0x2D };
-static const struct rgb THEME_BG2     = { 0x12, 0x1B, 0x25 };
-static const struct rgb THEME_FG      = { 0xEE, 0xF5, 0xF7 };
-static const struct rgb THEME_FG_DIM  = { 0xA9, 0xB9, 0xC4 };
-static const struct rgb THEME_INK     = { 0x1A, 0x1A, 0x1C };
-static const struct rgb THEME_INK_DIM = { 0x4A, 0x4A, 0x52 };
-static const struct rgb THEME_ACCENT  = { 0x55, 0xDE, 0xB5 };
-static const struct rgb THEME_DANGER  = { 0xEE, 0x77, 0x78 };
-static const struct rgb THEME_BORDER  = { 0x54, 0x6A, 0x7A };
-static const struct rgb THEME_FIELD   = { 0x0A, 0x12, 0x1A };
-static const struct rgb THEME_SHADOW  = { 0x02, 0x05, 0x08 };
-static const struct rgb THEME_TITLE   = { 0x1B, 0x2A, 0x36 };
-static const struct rgb THEME_HOVER   = { 0x2E, 0x46, 0x54 };
-static const struct rgb THEME_GRID    = { 0x20, 0x31, 0x3D };
-static const struct rgb THEME_GLASS   = { 0x16, 0x21, 0x2C };
+/* Use one palette for the session, including the shell and overlays. */
+extern bool ui_light;
+#define THEME_BG0 (ui_light ? (struct rgb){0xff, 0xff, 0xff} : (struct rgb){0x18, 0x1c, 0x24})
+#define THEME_BG1 (ui_light ? (struct rgb){0xf2, 0xf4, 0xf8} : (struct rgb){0x23, 0x29, 0x33})
+#define THEME_BG2 (ui_light ? (struct rgb){0xf7, 0xf8, 0xfb} : (struct rgb){0x1c, 0x20, 0x29})
+#define THEME_FG (ui_light ? (struct rgb){0x17, 0x1c, 0x26} : (struct rgb){0xf3, 0xf5, 0xfa})
+#define THEME_FG_DIM (ui_light ? (struct rgb){0x52, 0x5e, 0x70} : (struct rgb){0xb8, 0xc2, 0xd2})
+#define THEME_INK (ui_light ? (struct rgb){0x17, 0x1c, 0x26} : (struct rgb){0xf3, 0xf5, 0xfa})
+#define THEME_INK_DIM (ui_light ? (struct rgb){0x52, 0x5e, 0x70} : (struct rgb){0xb8, 0xc2, 0xd2})
+#define THEME_ACCENT (ui_light ? (struct rgb){0x21, 0x5a, 0xc2} : (struct rgb){0x85, 0xbc, 0xff})
+#define THEME_DANGER (ui_light ? (struct rgb){0xb4, 0x25, 0x37} : (struct rgb){0xff, 0x87, 0x87})
+#define THEME_BORDER (ui_light ? (struct rgb){0xc8, 0xcf, 0xda} : (struct rgb){0x45, 0x4e, 0x5e})
+#define THEME_FIELD (ui_light ? (struct rgb){0xf0, 0xf3, 0xf8} : (struct rgb){0x14, 0x18, 0x20})
+#define THEME_SHADOW (ui_light ? (struct rgb){0x27, 0x30, 0x44} : (struct rgb){0x05, 0x08, 0x0e})
+#define THEME_TITLE (ui_light ? (struct rgb){0xff, 0xff, 0xff} : (struct rgb){0x1b, 0x20, 0x29})
+#define THEME_HOVER (ui_light ? (struct rgb){0xdc, 0xe8, 0xff} : (struct rgb){0x30, 0x42, 0x5c})
+#define THEME_GRID (ui_light ? (struct rgb){0xe2, 0xe6, 0xee} : (struct rgb){0x34, 0x3c, 0x48})
+#define THEME_GLASS (ui_light ? (struct rgb){0xff, 0xff, 0xff} : (struct rgb){0x1b, 0x20, 0x29})
 
 #define THEME_RAD_WIN   12u
 #define THEME_RAD_CARD  18u
 #define THEME_RAD_BTN   12u
 #define THEME_RAD_FIELD 10u
-#define THEME_RAD_DOCK  32u
+#define THEME_RAD_DOCK  16u
 #define THEME_RAD_TILE  14u
 #define THEME_GLASS_A   218u
 #define THEME_SHADOW_A  90u
