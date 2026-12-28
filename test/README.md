@@ -57,3 +57,46 @@ idioma y pasos exactos para reproducir cualquier fallo.
    los botones coinciden con sus zonas de clic y que el dock queda accesible.
 5. Repite con red y USB conectados y desconectados. El escritorio debe seguir
    respondiendo. Documenta cualquier dispositivo sin soporte por separado.
+
+## Arranque gráfico reproducible
+
+Instala QEMU con emulación x86 y soporte PNG, GRUB para BIOS, xorriso y
+Pillow. Ejecuta desde la raíz en un árbol limpio para evitar binarios antiguos.
+
+```sh
+make -B -j4 test-all
+python3 test/qemu_ui.py
+```
+
+Puedes indicar los comandos con argumentos mediante las variables `QEMU` y
+`GRUB_MKRESCUE`. El script crea una ISO temporal, sin disco de usuario ni
+tarjeta de red, con VGA estándar y 512 MiB. Elige el idioma predeterminado,
+crea una cuenta desechable, inicia sesión y abre la terminal desde Spotlight.
+Comprueba que los fotogramas tengan 640×480 y contenido visible, que aparezcan
+los mensajes de sesión y terminal y que el intérprete responda una vez al
+comando de prueba sin errores de comando desconocido. Si falla, revisa
+`out/qemu-ui/serial.log` y las capturas. En equipos lentos el teclado simulado
+puede adelantarse a la interfaz.
+
+Revisa manualmente los PNG en orden. La primera pantalla debe ofrecer idiomas.
+Los campos deben mostrar el cursor dentro del fondo y ocultar la contraseña.
+El botón para omitir la red debe ser accesible. El escritorio debe aparecer
+tras la autenticación. La búsqueda debe mostrar filas separadas y la terminal
+debe conservar la entrada y la respuesta. En Ajustes deben quedar visibles
+los idiomas, ambos fondos, los cuatro estilos, el volumen, Probar y el cierre.
+Una imagen con contenido puede tener solapamientos aunque el script pase.
+
+## Regresiones cubiertas
+
+- `test/console.c` simula una pausa, retroceso, dos líneas y cierre mientras se
+  espera entrada. Una pausa no debe enviar el comando ni el cierre bloquear
+  la lectura.
+- `test/display.c` verifica límites de controles y miniaturas de Ajustes
+  con dos idiomas, incluido el modo vertical 600×1920. Comprueba geometría en
+  memoria. Para confirmar el ratón, pulsa la segunda miniatura y comprueba
+  que cambia el fondo sin activar el primer botón.
+- Para repetir la prueba de persistencia, usa exclusivamente un disco virtual
+  vacío y desechable. Crea una cuenta, reinicia con el mismo disco y comprueba
+  que se ofrece el inicio de sesión sin repetir el asistente. Sin disco la
+  sesión es temporal. Una tarjeta de red sin enlace debe permitir continuar
+  y una cámara ausente debe mostrar un aviso.

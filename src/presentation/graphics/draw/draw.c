@@ -915,6 +915,31 @@ void draw_text_h(u32 x, u32 y, const char *text, struct rgb color, u32 height)
     }
 }
 
+void draw_fit(u32 x, u32 y, u32 width, u32 height, const char *text,
+              struct rgb color, bool centered)
+{
+    if (!text || !width || !height) return;
+    u32 size = height < FONT_HEIGHT ? height : FONT_HEIGHT;
+    u32 tw = draw_text_width_h(text, size);
+    while (tw > width && size > 16u) {
+        tw = draw_text_width_h(text, --size);
+    }
+    if (centered && tw < width) x += (width - tw) / 2u;
+    y += (height - size) / 2u;
+    if (tw <= width) {
+        draw_text_h(x, y, text, color, size);
+        return;
+    }
+    while (*text) {
+        u32 cp = utf8_decode(&text);
+        u32 step = (glyph_advance(font_index(cp), 1) * size + FONT_HEIGHT / 2u) / FONT_HEIGHT;
+        if (step < 1u) step = 1u;
+        if (step > width) break;
+        x += draw_glyph_h(x, y, cp, color, size);
+        width -= step;
+    }
+}
+
 void draw_text_clip(u32 x, u32 y, u32 max_x, const char *text, struct rgb color,
                     u32 scale)
 {
@@ -1041,8 +1066,8 @@ void draw_icon_style_thumb(u32 x, u32 y, u32 w, u32 h, u32 style, bool selected)
     draw_icon_styled(ix, iy, isz, UI_ICON_SETTINGS, THEME_FG, style);
 }
 
-#define TITLEBAR_H ui_px(48u)
-#define WIN_CLOSE_SZ ui_px(28u)
+#define TITLEBAR_H UI_TITLE_HEIGHT
+#define WIN_CLOSE_SZ UI_CLOSE_SIZE
 #define WIN_CLOSE_PAD ui_px(10u)
 
 static void draw_mark_x(u32 cx, u32 cy, struct rgb col)
@@ -1547,22 +1572,10 @@ void draw_field(u32 x, u32 y, u32 w, u32 h, const char *text, bool password,
 
 void draw_button(u32 x, u32 y, u32 w, u32 h, const char *label, bool focused)
 {
-    u32 tw;
-    u32 tx;
-    u32 ty;
     u32 rad = h < THEME_RAD_BTN * 2u ? h / 2u : THEME_RAD_BTN;
-
-    if (focused) {
-        draw_round_fill(x, y, w, h, rad, THEME_ACCENT, 255u);
-        tw = draw_text_width(label, 1);
-        tx = x + (w > tw ? (w - tw) / 2u : 0);
-        ty = y + (h > FONT_HEIGHT ? (h - FONT_HEIGHT) / 2u : 0);
-        draw_text(tx, ty, label, THEME_BG0, 1);
-    } else {
-        draw_round_fill(x, y, w, h, rad, THEME_HOVER, 230u);
-        tw = draw_text_width(label, 1);
-        tx = x + (w > tw ? (w - tw) / 2u : 0);
-        ty = y + (h > FONT_HEIGHT ? (h - FONT_HEIGHT) / 2u : 0);
-        draw_text(tx, ty, label, THEME_FG, 1);
+    draw_round_fill(x, y, w, h, rad, focused ? THEME_ACCENT : THEME_HOVER,
+                    focused ? 255u : 230u);
+    if (w > 12u) {
+        draw_fit(x + 6u, y, w - 12u, h, label, focused ? THEME_BG0 : THEME_FG, true);
     }
 }

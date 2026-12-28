@@ -38,24 +38,24 @@
 #include "userdb.h"
 
 #define DOCK_M     ui_px(18u)
-#define DOCK_H     ui_px(66u)
+#define DOCK_H ui_at_least(66u, 44u)
 #define DOCK_SLOT  dock_slot_width()
 #define DOCK_PADX  ui_px(18u)
 #define DOCK_APPS  7u
-#define DOCK_ICON  (ui_px(40u) < DOCK_SLOT ? ui_px(40u) : DOCK_SLOT)
+#define DOCK_ICON (ui_at_least(40u, 26u) < DOCK_SLOT ? ui_at_least(40u, 26u) : DOCK_SLOT)
 #define DESK_TOP   ui_px(118u)
-#define STAT_H     ui_px(36u)
-#define TITLE_H    ui_px(48u)
-#define WIN_CLOSE_SZ ui_px(28u)
+#define STAT_H ui_at_least(36u, 32u)
+#define TITLE_H UI_TITLE_HEIGHT
+#define WIN_CLOSE_SZ UI_CLOSE_SIZE
 #define WIN_CLOSE_PAD ui_px(10u)
 #define WIN_OPEN_MS 200u
 #define WIN_LIFT    12u
 #define WP_XFADE_MS 200u
 #define DESK_XFADE_MS 280u
 #define DOCK_LIFT   4u
-#define MENU_ROW    ui_px(44u)
+#define MENU_ROW ui_at_least(44u, 36u)
 #define MENU_INSET  ui_px(10u)
-#define CTX_HEADER  ui_px(34u)
+#define CTX_HEADER ui_at_least(34u, 34u)
 #define CTX_SEP     ui_px(8u)
 #define FILE_ROW   FONT_LINE
 #define MAX_WIN    5
@@ -97,13 +97,23 @@
 #define HIT_SPOT_ROW 0xF10u
 #define SPOT_MAX     8u
 #define SPOT_QMAX    48u
-#define SPOT_BAR_H   ui_px(64u)
-#define SPOT_ROW_H   ui_px(52u)
-#define WP_THUMB_W   ui_px(200u)
+#define SPOT_BAR_H ui_at_least(64u, 46u)
+#define SPOT_ROW_H ui_at_least(52u, 40u)
+/* Keep thumbnails and their hit targets inside narrow portrait windows. */
+static inline u32 settings_thumb(u32 design, u32 columns, u32 gap)
+{
+    u32 width = fb_width();
+    u32 reserved = 40u + 48u + (columns - 1u) * gap;
+    u32 limit = width > reserved ? (width - reserved) / columns : 1u;
+    u32 size = ui_px(design);
+    return size < limit ? size : limit;
+}
+
+#define WP_THUMB_W   settings_thumb(200u, 2u, WP_THUMB_GAP)
 #define WP_THUMB_H   ui_px(112u)
 #define WP_THUMB_GAP ui_px(18u)
-#define IC_THUMB     ui_px(64u)
-#define IC_THUMB_GAP ui_px(14u)
+#define IC_THUMB     settings_thumb(64u, 4u, IC_THUMB_GAP)
+#define IC_THUMB_GAP ui_at_least(14u, 36u)
 
 enum win_kind {
     WIN_FILES = 0,
@@ -281,7 +291,7 @@ static inline u32 dock_slot_width(void)
     u32 reserved = 16u + 2u * DOCK_PADX;
     u32 width = fb_width();
     u32 slot = width > reserved ? (width - reserved) / DOCK_APPS : 0;
-    return slot < ui_px(56u) ? slot : ui_px(56u);
+    return slot < ui_at_least(56u, 38u) ? slot : ui_at_least(56u, 38u);
 }
 
 static inline u32 dock_slot_x(u32 dx, u32 i)

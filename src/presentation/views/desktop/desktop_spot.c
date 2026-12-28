@@ -264,6 +264,9 @@ void draw_spot(void)
     ty = y + (SPOT_BAR_H > text_h ? (SPOT_BAR_H - text_h) / 2u : 0);
     if (s_spot_q[0] != '\0') {
         show = s_spot_q;
+        while (*show && draw_text_width_h(show, text_h) + 80u > w) {
+            (void)utf8_decode(&show);
+        }
         draw_text_h(tx, ty, show, THEME_FG, text_h);
         fb_fill_rect(tx + draw_text_width_h(show, text_h) + 3u, ty + 2u, 2u,
                      text_h > 6u ? text_h - 6u : text_h, THEME_FG.r, THEME_FG.g,
@@ -288,7 +291,7 @@ void draw_spot(void)
     for (i = 0; i < s_spot_n; ++i) {
         u32 ry = y + SPOT_BAR_H + i * SPOT_ROW_H;
         u32 iy = ry + (SPOT_ROW_H > 28u ? (SPOT_ROW_H - 28u) / 2u : 0);
-        u32 title_y = ry + 8u;
+        u32 title_y = iy;
         bool hot = (i == s_spot_sel);
         u32 cat_w;
 
@@ -299,10 +302,11 @@ void draw_spot(void)
         }
         draw_icon(x + 22u, iy, 28u, s_spot_hits[i].icon,
                   hot ? THEME_FG : THEME_FG_DIM);
-        draw_text_clip(x + 62u, title_y, x + w - 160u, s_spot_hits[i].title,
-                       THEME_FG, 1);
+
         cat_w = draw_text_width(i18n(s_spot_hits[i].cat), 1);
-        draw_text(x + w - 24u - cat_w, title_y + 2u, i18n(s_spot_hits[i].cat),
+        draw_fit(x + 62u, title_y, w > cat_w + 104u ? w - cat_w - 104u : 0u,
+                 FONT_HEIGHT, s_spot_hits[i].title, THEME_FG, false);
+        draw_text(x + w - 24u - cat_w, title_y, i18n(s_spot_hits[i].cat),
                   hot ? THEME_FG : THEME_FG_DIM, 1);
     }
 }

@@ -46,7 +46,7 @@ static const struct rgb LOGIN_WHITE = { 0xF7, 0xF8, 0xFA };
 static const struct rgb LOGIN_MUTED = { 0xC4, 0xC8, 0xD0 };
 static const struct rgb LOGIN_INK   = { 0x1A, 0x1A, 0x1C };
 static const struct rgb LOGIN_GLASS = { 0x1C, 0x24, 0x30 };
-#define LOGIN_PLACE_H ui_px(16u)
+#define LOGIN_PLACE_H ui_at_least(18u, 18u)
 
 struct login_draw {
     const char *pass;
@@ -368,6 +368,12 @@ static void paint_login_screen(const struct login_draw *d)
     draw_bg_login();
     fb_overlay(4, 10, 22, 22u);
 
+    /* The wallpaper can have both black and white regions. */
+    u32 panel = g.pass_w + 80u;
+    if (panel > w) panel = w;
+    draw_round_fill((w - panel) / 2u, g.logo_y - 8u, panel,
+                    g.pass_y + g.pass_h + 24u - g.logo_y, 28u,
+                    LOGIN_WHITE, 224u);
     date_w = draw_text_width(date, 1);
     clock_w = draw_text_width(clock, 2);
     {
@@ -387,7 +393,7 @@ static void paint_login_screen(const struct login_draw *d)
         }
 
         tint = LOGIN_GLASS;
-        glass_a = mix_u8(38u, 86u, focus);
+        glass_a = mix_u8(182u, 236u, focus);
 
         draw_glass(pass_x, g.pass_y, g.pass_w, g.pass_h, g.pass_h / 2u, tint, glass_a);
         if (g.pass_w > 24u) {
@@ -418,7 +424,7 @@ static void paint_login_screen(const struct login_draw *d)
         }
 
         draw_glass(g.power_x, g.power_y, LOGIN_POWER, LOGIN_POWER,
-                   LOGIN_POWER / 2u, tint, d->power_hot ? 92u : 56u);
+                   LOGIN_POWER / 2u, tint, d->power_hot ? 248u : 196u);
         draw_icon(g.power_x + (LOGIN_POWER - 20u) / 2u,
                   g.power_y + (LOGIN_POWER - 20u) / 2u, 20u, UI_ICON_POWER, chrome);
     }

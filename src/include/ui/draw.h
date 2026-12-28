@@ -39,6 +39,9 @@ void draw_glass(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb tint, u8 alpha);
 void draw_text(u32 x, u32 y, const char *text, struct rgb color, u32 scale);
 void draw_text_clip(u32 x, u32 y, u32 max_x, const char *text, struct rgb color,
                     u32 scale);
+/* Fit a single line to its box, preserving UTF-8 glyph boundaries. */
+void draw_fit(u32 x, u32 y, u32 width, u32 height, const char *text,
+              struct rgb color, bool centered);
 void draw_text_h(u32 x, u32 y, const char *text, struct rgb color, u32 height);
 u32 draw_text_width(const char *text, u32 scale);
 u32 draw_text_width_h(const char *text, u32 height);

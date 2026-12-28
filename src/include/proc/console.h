@@ -4,7 +4,7 @@
 #include "types.h"
 
 /* Host a ring-3 terminal: bind a pid to a desktop window index.
- * write(1) → host push; read(0) ← host feed (non-blocking ring). */
+ * write(1) → host push; read(0) ← host feed (line-buffered ring). */
 
 void console_init(void);
 int console_bind(u32 pid, u32 win_id);

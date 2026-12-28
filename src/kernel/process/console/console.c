@@ -177,11 +177,9 @@ i64 console_read(u32 pid, char *buf, u64 len)
 
     while (got < len) {
         if (c->in_head == c->in_tail) {
-            if (got > 0) {
-                break;
-            }
-            /* Wait for desktop to feed keys; yield so UI keeps running. */
+            /* A pause between keystrokes is not an end of line. */
             task_yield();
+            if (!c->used || c->pid != pid) return -1;
             continue;
         }
         buf[got++] = c->in_ring[c->in_tail];

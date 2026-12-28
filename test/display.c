@@ -3,6 +3,8 @@
 #include "../src/presentation/views/desktop/desktop_priv.h"
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
 
+u32 i18n_lang_count(void) { return 2u; }
+
 int main(void)
 {
     struct multiboot2_tag_framebuffer f = {
@@ -50,6 +52,17 @@ int main(void)
             icon_geom(i, &x, &y, &w, &h);
             CHECK(w >= 48 && h >= 48 + FONT_HEIGHT && x + w <= fb_w && y + h <= dy);
         }
+        struct window settings = {.h = dy - 16u};
+        if (settings.h > 680u && settings.h > ui_px(720u))
+            settings.h = ui_at_least(720u, 680u);
+        u32 lang, wp, icons, volume;
+        settings_layout(&settings, &lang, &wp, &icons, &volume);
+        CHECK(lang >= TITLE_H && lang + 48u <= wp);
+        CHECK(wp + WP_THUMB_H + 29u <= icons);
+        CHECK(icons + IC_THUMB + 30u <= volume - 10u);
+        CHECK(volume + 26u <= settings.h);
+        CHECK(2u * WP_THUMB_W + WP_THUMB_GAP + 88u <= fb_w);
+        CHECK(4u * IC_THUMB + 3u * IC_THUMB_GAP + 88u <= fb_w);
         struct window win = {.x = 9000, .rest_y = 9000, .w = 400, .h = 300};
         clamp_win(&win);
         CHECK(win.x >= 0 && win.y >= 0);

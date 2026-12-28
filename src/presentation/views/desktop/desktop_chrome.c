@@ -219,7 +219,7 @@ static void draw_desktop_icons(void)
         bool hot = (s_hover == HIT_ICON + i);
         struct rgb label;
         icon_geom(i, &x, &y, &w, &h);
-        label = hot ? THEME_ACCENT : DESK_INK;
+        label = hot ? THEME_ACCENT : THEME_FG;
         if (hot) {
             draw_glass(x, y, w, h > 24u ? h - 24u : h, 18, THEME_GLASS, 64u);
         }
@@ -227,9 +227,11 @@ static void draw_desktop_icons(void)
         iy = y + (h - FONT_HEIGHT - 48u) / 3u;
         draw_icon(ix, iy, 48, icons[i], hot ? THEME_ACCENT : DESK_INK);
         const char *text = i18n(labels[i]);
-        u32 tw = draw_text_width(text, 1);
-        u32 tx = x + (tw < w ? (w - tw) / 2u : 0u);
-        draw_text_clip(tx, y + h - FONT_HEIGHT, x + w, text, label, 1);
+        u32 lw = draw_text_width(text, 1) + 16u;
+        if (lw > w) lw = w;
+        u32 lx = x + (w - lw) / 2u;
+        draw_round_fill(lx, y + h - FONT_HEIGHT, lw, FONT_HEIGHT, 12u, THEME_BG0, 210u);
+        draw_fit(lx + 5u, y + h - FONT_HEIGHT, lw - 10u, FONT_HEIGHT, text, label, true);
     }
 }
 
@@ -326,7 +328,6 @@ void draw_taskbar(void)
 {
     draw_dock();
     draw_dock_icons();
-    draw_status();
 }
 
 void draw_menu(void)
@@ -431,6 +432,7 @@ void paint_desktop_base(void)
     draw_text_centered(w / 2u, 18u, s_clock, DESK_INK, 2);
     draw_text_centered(w / 2u, 18u + FONT_HEIGHT * 2u + 4u, s_date, DESK_MUTED, 1);
     draw_desktop_icons();
+    draw_status();
 }
 
 void desktop_redraw(void)
@@ -460,9 +462,9 @@ void desktop_redraw(void)
         draw_surface(bx, by, 420u, 200u, THEME_RAD_WIN, true);
         draw_text(bx + 24u, by + 24u, i18n(MSG_LOCK_TITLE), THEME_FG, 2);
         draw_field(bx + 24u, by + 88u, 370u, 40u, s_lock_pass, true, true);
-        draw_text(bx + 24u, by + 140u,
+        draw_fit(bx + 24u, by + 140u, 372u, 30u,
                   s_lock_bad ? i18n(MSG_LOGIN_BAD) : i18n(MSG_LOCK_HINT),
-                  s_lock_bad ? THEME_DANGER : THEME_FG_DIM, 1);
+                  s_lock_bad ? THEME_DANGER : THEME_FG_DIM, false);
     }
     if (s_spot_need_xfade && s_spot_fade_from != NULL) {
         s_spot_need_xfade = false;

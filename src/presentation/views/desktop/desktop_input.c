@@ -713,7 +713,7 @@ void handle_key(u32 key)
             const char *src = clipboard_text();
             u32 n = 0;
 
-            while (src[n] != '\0' && s_win[top].term_len + 1u < TERM_COLS) {
+            while ((u8)src[n] >= 32u && s_win[top].term_len + 1u < TERM_COLS) {
                 s_win[top].term_input[s_win[top].term_len++] = src[n++];
             }
             s_win[top].term_input[s_win[top].term_len] = '\0';
@@ -786,8 +786,13 @@ void handle_key(u32 key)
     /* Ring-3 term: feed stdin + local echo; Esc still closes. */
     if (w->term_pid != 0) {
         if (key == '\n' || key == '\r') {
+            /* Submit the edited line once, including pasted text. */
+            char line[TERM_COLS];
+            u32 len = w->term_len;
+            for (u32 i = 0; i < len; ++i) line[i] = w->term_input[i];
+            line[len] = '\n';
             term_commit_echo((u32)top);
-            console_feed_char((u32)top, '\n');
+            console_feed((u32)top, line, len + 1u);
             return;
         }
         if (key == '\b' || key == 127u) {
@@ -795,7 +800,6 @@ void handle_key(u32 key)
                 w->term_len--;
                 w->term_input[w->term_len] = '\0';
             }
-            console_feed_char((u32)top, '\b');
             return;
         }
         if (key >= 32u && key <= 0x7Fu && !key_is_special(key)) {
@@ -803,7 +807,6 @@ void handle_key(u32 key)
                 w->term_input[w->term_len++] = (char)key;
                 w->term_input[w->term_len] = '\0';
             }
-            console_feed_char((u32)top, (char)key);
         }
         return;
     }

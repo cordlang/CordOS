@@ -419,11 +419,18 @@ i32 win_open(enum win_kind kind)
     } else {
         w->h = ui_px(520u);
     }
-    if (w->w + 80u > screen_w) {
+    /* Fixed-size text, controls and the task list set a lower bound. */
+    u32 min_w = kind == WIN_POWER ? 400u : (kind == WIN_ACTIVITY ? 880u : 660u);
+    u32 min_h = kind == WIN_POWER ? 240u : (kind == WIN_ACTIVITY ? 560u :
+                (kind == WIN_SETTINGS ? 680u : 480u));
+    if (w->w < min_w) w->w = min_w;
+    if (w->h < min_h) w->h = min_h;
+    if (w->w + 40u > screen_w) {
         w->w = screen_w > 40u ? screen_w - 40u : screen_w;
     }
-    if (w->h + DOCK_H + 56u > screen_h) {
-        w->h = screen_h > DOCK_H + 56u ? screen_h - DOCK_H - 56u : 120u;
+    u32 reserved_h = DOCK_H + DOCK_M + 16u;
+    if (screen_h > reserved_h && w->h > screen_h - reserved_h) {
+        w->h = screen_h - reserved_h;
     }
     w->x = (i32)(ui_px(120u) + (u32)id * ui_px(36u));
     w->rest_y = (i32)(ui_px(64u) + (u32)id * ui_px(32u));
@@ -432,6 +439,7 @@ i32 win_open(enum win_kind kind)
         u32 reserved = DOCK_H + DOCK_M + w->h;
         w->rest_y = screen_h > reserved ? (i32)((screen_h - reserved) / 2u) : 0;
     }
+    if (w->w + 40u == screen_w) w->x = 20;
     clamp_win(w);
     w->y = w->rest_y + (i32)WIN_LIFT;
     w->file_sel = kind == WIN_ACTIVITY ? 0u : 0xFFFFFFFFu;
@@ -445,8 +453,6 @@ i32 win_open(enum win_kind kind)
 
         console_set_out(term_host_out);
         surface_bind((u32)id, w->w, w->h);
-        term_push(w, name_os);
-        term_push(w, i18n(MSG_TERM_BANNER));
         pid = user_spawn_path("term");
         if (pid != 0) {
             w->term_pid = pid;
@@ -454,12 +460,11 @@ i32 win_open(enum win_kind kind)
                 task_kill(pid);
                 w->term_pid = 0;
                 term_push(w, "(ring3 bind failed; kernel REPL)");
-            } else {
-                term_push(w, "ring3 term pid ok");
             }
         } else {
             term_push(w, "(ring3 spawn failed; kernel REPL)");
         }
+        if (!w->term_pid) term_push(w, i18n(MSG_TERM_BANNER));
     }
     if (kind == WIN_FILES) {
         files_reload();
@@ -505,12 +510,19 @@ void settings_layout(const struct window *w, u32 *lang_y, u32 *wp_y,
     if (rows == 0u) {
         rows = 1u;
     }
+    if (w->h < 650u) {
+        *lang_y = (u32)w->y + TITLE_H + 10u;
+        *wp_y = *lang_y + rows * 48u + 8u;
+        *ic_y = *wp_y + WP_THUMB_H + 42u;
+        *vol_y = *ic_y + IC_THUMB + 60u;
+        return;
+    }
     *lang_y = py;
     py += rows * 48u + FONT_HEIGHT + 12u + FONT_LINE;
     *wp_y = py;
     py += WP_THUMB_H + 8u + FONT_LINE + 12u + FONT_LINE;
     *ic_y = py;
-    py += IC_THUMB + 8u + FONT_LINE + 20u;
+    py += IC_THUMB + 8u + FONT_LINE + 20u + FONT_LINE;
     *vol_y = py;
 }
 
@@ -529,7 +541,7 @@ void act_layout(const struct window *w, u32 *lx, u32 *ly, u32 *lw, u32 *rh,
     u32 by = (u32)w->y;
     u32 body_y = by + TITLE_H + 14u;
     u32 body_h = w->h > TITLE_H + 32u ? w->h - TITLE_H - 28u : 80u;
-    u32 list_w = 250u;
+    u32 list_w = w->w < 760u ? 172u : 250u;
     u32 row_gap = 8u;
     u32 row_h;
 
@@ -545,9 +557,7 @@ void act_layout(const struct window *w, u32 *lx, u32 *ly, u32 *lw, u32 *rh,
                      : w->w / 3u;
     }
     row_h = (body_h - (ACT_N - 1u) * row_gap) / ACT_N;
-    if (row_h < 44u) {
-        row_h = 44u;
-    }
+
     *lx = bx + pad;
     *ly = body_y;
     *lw = list_w;
@@ -710,8 +720,10 @@ static void draw_kv(u32 x, u32 y, u32 w, u32 h, const char *k, const char *v,
     }
     draw_round_fill_hard(x, y, w, h, 10u, THEME_BG2, 255u);
     fb_fill_rect(x + 10u, y + 8u, 3u, h > 16u ? h - 16u : h, col.r, col.g, col.b);
-    draw_text_clip(x + 20u, y + 8u, x + w - 8u, k, THEME_FG_DIM, 1);
-    draw_text_clip(x + 20u, y + h - FONT_HEIGHT - 6u, x + w - 8u, v, THEME_FG, 1);
+    if (w > 28u) {
+        draw_fit(x + 20u, y + 4u, w - 28u, 24u, k, THEME_FG_DIM, false);
+        draw_fit(x + 20u, y + h - 30u, w - 28u, 26u, v, THEME_FG, false);
+    }
 }
 
 static const char *task_state_txt(enum task_state st)
@@ -919,7 +931,7 @@ static void draw_monitor(struct window *win)
     for (i = 0; i < ACT_N; i++) {
         u32 rx = lx;
         u32 ry = ly + i * (rh + rgap);
-        u32 spark_w = lw > 116u ? 66u : 42u;
+        u32 spark_w = lw >= 240u ? 66u : 0u;
         u32 spark_x;
         u32 tx;
         u32 ty;
@@ -947,13 +959,12 @@ static void draw_monitor(struct window *win)
         draw_round_fill_hard(rx + 14u, ry + rh / 2u - 4u, 8u, 8u, 4u, col, 255u);
         tx = rx + 30u;
         ty = ry + (rh > 56u ? 10u : 4u);
-        if (rh >= 58u) {
+        if (rh < 62u || !spark_w) {
+            draw_fit(tx, ry, lw - 40u, rh, title[i], sel == i ? col : THEME_FG, false);
+        } else {
             draw_text_clip(tx, ty, spark_x - 8u, title[i], dim, 1);
             draw_text_clip(tx, ty + FONT_LINE - 10u, spark_x - 8u, hero[i],
                            sel == i ? col : THEME_FG, 1);
-        } else {
-            draw_text_clip(tx, ry + (rh > FONT_HEIGHT ? (rh - FONT_HEIGHT) / 2u : 0u),
-                           spark_x - 8u, hero[i], sel == i ? col : THEME_FG, 1);
         }
         if (spark_w >= SYSMON_HIST && rh > 28u) {
             u32 sh = rh > 40u ? rh - 24u : 16u;
@@ -994,7 +1005,7 @@ static void draw_monitor(struct window *win)
         span_w = draw_text_width(i18n(MSG_ACT_SPAN), 1) + 42u;
         chip_x = dx + dw > live_w + 16u ? dx + dw - live_w - 16u : px;
         draw_pill(chip_x, py, live_w, 28u, i18n(MSG_ACT_LIVE), col);
-        if (chip_x > px + span_w + 44u) {
+        if (chip_x > hero_x + draw_text_width(title[sel], 1) + span_w + 20u) {
             draw_pill(chip_x - span_w - 8u, py, span_w, 28u,
                       i18n(MSG_ACT_SPAN), THEME_FG_DIM);
         }
@@ -1101,7 +1112,7 @@ static void draw_win_body(struct window *w, u32 id)
         u32 py = by + TITLE_H + 12u;
         draw_text(bx + 16, py, i18n(MSG_FILES_TITLE), THEME_FG_DIM, 1);
         py += FILE_ROW;
-        for (i = 0; i < s_files.count; ++i) {
+        for (i = 0; i < s_files.count && py + FILE_ROW <= by + w->h; ++i) {
             bool on = (w->file_sel == i) || (s_hover == HIT_FILE + i);
             if (on) {
                 draw_round_fill(bx + 12, py, 188, FILE_ROW - 2u, 10,
@@ -1123,8 +1134,9 @@ static void draw_win_body(struct window *w, u32 id)
         u32 py = by + TITLE_H + 12u;
         draw_round_fill(bx + 10, by + TITLE_H + 6u, w->w - 20u,
                         w->h - TITLE_H - 16u, 12, THEME_FIELD, 230u);
-        for (i = 0; i < w->term_count; ++i) {
-            draw_text_clip(bx + 12, py, max_x, w->term_lines[i], THEME_FG, 1);
+        u32 rows = (w->h - TITLE_H - 24u - FONT_HEIGHT) / FONT_LINE;
+        for (i = w->term_count > rows ? w->term_count - rows : 0u; i < w->term_count; ++i) {
+            draw_fit(bx + 12, py, w->w - 24u, FONT_HEIGHT, w->term_lines[i], THEME_FG, false);
             py += FONT_LINE;
         }
         {
@@ -1149,8 +1161,12 @@ static void draw_win_body(struct window *w, u32 id)
                 live[1] = ' ';
                 copy_n(live + 2, TERM_COLS - 1u, w->term_input);
             }
-            draw_text_clip(bx + 12, py, max_x, live, THEME_ACCENT, 1);
-            fb_fill_rect(bx + 12u + draw_text_width(live, 1), py, 2,
+            const char *tail = live;
+            while (*tail && draw_text_width(tail, 1) + 28u > w->w) {
+                (void)utf8_decode(&tail);
+            }
+            draw_text(bx + 12, py, tail, THEME_ACCENT, 1);
+            fb_fill_rect(bx + 12u + draw_text_width(tail, 1), py, 2,
                          FONT_HEIGHT > 8u ? FONT_HEIGHT - 8u : FONT_HEIGHT,
                          THEME_ACCENT.r, THEME_ACCENT.g, THEME_ACCENT.b);
         }
@@ -1168,9 +1184,13 @@ static void draw_win_body(struct window *w, u32 id)
         };
 
         settings_layout(w, &lang_y, &wp_y, &ic_y, &vol_y);
-        draw_text(bx + 24, by + TITLE_H + 16u, i18n(MSG_SETTINGS_BODY), THEME_FG, 1);
-        draw_text(bx + 24, by + TITLE_H + 16u + FONT_LINE, i18n(MSG_LANG_CLICK),
-                  THEME_FG_DIM, 1);
+        bool compact = w->h < 650u;
+        if (!compact) {
+            draw_fit(bx + 24, by + TITLE_H + 16u, w->w - 48u, FONT_HEIGHT,
+                     i18n(MSG_SETTINGS_BODY), THEME_FG, false);
+            draw_fit(bx + 24, by + TITLE_H + 16u + FONT_LINE, w->w - 48u,
+                     FONT_HEIGHT, i18n(MSG_LANG_CLICK), THEME_FG_DIM, false);
+        }
         {
             u32 li;
             u32 n = i18n_lang_count();
@@ -1192,10 +1212,12 @@ static void draw_win_body(struct window *w, u32 id)
                 draw_button(lx, ly, 140, 40, i18n_lang_name(id),
                             i18n_lang() == id || s_hover == HIT_LANG + li);
             }
-            draw_text(bx + 24, lang_y + rows * 48u, i18n_lang_name(i18n_lang()),
-                      THEME_ACCENT, 1);
+            if (!compact) {
+                draw_text(bx + 24, lang_y + rows * 48u, i18n_lang_name(i18n_lang()),
+                          THEME_ACCENT, 1);
+            }
         }
-        draw_text(bx + 24, wp_y - FONT_LINE, i18n(MSG_SETTINGS_WP), THEME_FG, 1);
+        if (!compact) draw_text(bx + 24, wp_y - FONT_LINE, i18n(MSG_SETTINGS_WP), THEME_FG, 1);
         t1x = bx + 24u + WP_THUMB_W + WP_THUMB_GAP;
         draw_wallpaper_thumb(bx + 24u, wp_y, WP_THUMB_W, WP_THUMB_H,
                              DESK_WP_DEFAULT,
@@ -1203,22 +1225,26 @@ static void draw_win_body(struct window *w, u32 id)
         draw_wallpaper_thumb(t1x, wp_y, WP_THUMB_W, WP_THUMB_H,
                              DESK_WP_ABSTRACT,
                              sel == DESK_WP_ABSTRACT || s_hover == HIT_WP_1);
-        draw_text(bx + 24u, wp_y + WP_THUMB_H + 8u, i18n(MSG_WP_DEFAULT),
-                  sel == LOGIN_WP_DEFAULT ? THEME_ACCENT : THEME_FG_DIM, 1);
-        draw_text(t1x, wp_y + WP_THUMB_H + 8u, i18n(MSG_WP_ABSTRACT),
-                  sel == LOGIN_WP_ABSTRACT ? THEME_ACCENT : THEME_FG_DIM, 1);
-        draw_text(bx + 24, ic_y - FONT_LINE, i18n(MSG_SETTINGS_ICONS), THEME_FG, 1);
+        draw_fit(bx + 24u, wp_y + WP_THUMB_H + 5u, WP_THUMB_W, 24u, i18n(MSG_WP_DEFAULT),
+                 sel == DESK_WP_DEFAULT ? THEME_ACCENT : THEME_FG_DIM, true);
+        draw_fit(t1x, wp_y + WP_THUMB_H + 5u, WP_THUMB_W, 24u, i18n(MSG_WP_ABSTRACT),
+                 sel == DESK_WP_ABSTRACT ? THEME_ACCENT : THEME_FG_DIM, true);
+        if (!compact) draw_text(bx + 24, ic_y - FONT_LINE, i18n(MSG_SETTINGS_ICONS), THEME_FG, 1);
         for (s = 0; s < ICON_STYLE_COUNT; ++s) {
             u32 ix = bx + 24u + s * (IC_THUMB + IC_THUMB_GAP);
             bool on = (ic_sel == s) || (s_hover == HIT_IC_0 + s);
             draw_icon_style_thumb(ix, ic_y, IC_THUMB, IC_THUMB, s, on);
-            draw_text(ix, ic_y + IC_THUMB + 8u, i18n(ic_names[s]),
-                      ic_sel == s ? THEME_ACCENT : THEME_FG_DIM, 1);
+            draw_fit(ix - 14u, ic_y + IC_THUMB + 6u, IC_THUMB + 28u, 24u, i18n(ic_names[s]),
+                     ic_sel == s ? THEME_ACCENT : THEME_FG_DIM, true);
         }
         {
             u32 fill = (audio_volume() * 280u) / 100u;
-            draw_text(bx + 24, vol_y - FONT_LINE, i18n(MSG_SETTINGS_SOUND),
-                      THEME_FG, 1);
+            if (compact) {
+                draw_fit(bx + 432u, vol_y - 10u, w->w - 448u, 36u,
+                         i18n(MSG_SETTINGS_SOUND), THEME_FG, false);
+            } else {
+                draw_text(bx + 24, vol_y - FONT_LINE, i18n(MSG_SETTINGS_SOUND), THEME_FG, 1);
+            }
             draw_round_fill(bx + 24, vol_y, 280, 16, 8, THEME_FIELD, 255u);
             if (fill > 0u) {
                 draw_round_fill(bx + 24, vol_y, fill, 16, 8, THEME_ACCENT, 255u);
@@ -1236,9 +1262,9 @@ static void draw_win_body(struct window *w, u32 id)
         py += FONT_LINE;
         draw_text(bx + 24, py, arch_os, THEME_FG_DIM, 1);
         py += FONT_LINE;
-        draw_text_clip(bx + 24, py, max_x, i18n(MSG_ABOUT_BODY), THEME_FG, 1);
+        draw_fit(bx + 24, py, w->w - 48u, FONT_HEIGHT, i18n(MSG_ABOUT_BODY), THEME_FG, false);
         py += FONT_LINE;
-        draw_text_clip(bx + 24, py, max_x, i18n(MSG_HOME_HINT), THEME_FG_DIM, 1);
+        draw_fit(bx + 24, py, w->w - 48u, FONT_HEIGHT, i18n(MSG_HOME_HINT), THEME_FG_DIM, false);
     } else if (w->kind == WIN_CAMERA) {
         u32 py = by + TITLE_H + 16u;
         u32 pw = w->w > 80u ? w->w - 48u : w->w;
@@ -1262,16 +1288,15 @@ static void draw_win_body(struct window *w, u32 id)
                 }
             }
         } else {
-            draw_text_clip(bx + 24, py, max_x,
-                           camera_present() ? i18n(MSG_CAM_WAIT)
-                                            : i18n(MSG_CAM_NONE),
-                           THEME_FG_DIM, 1);
+            draw_fit(bx + 24, py, w->w - 48u, FONT_HEIGHT,
+                     camera_present() ? i18n(MSG_CAM_WAIT) : i18n(MSG_CAM_NONE),
+                     THEME_FG_DIM, false);
         }
         draw_button(bx + 24, by + w->h - 56u, 160, 40, i18n(MSG_CAM_SHOT),
                     s_hover == HIT_CAM_SHOT);
     } else if (w->kind == WIN_POWER) {
         u32 py = by + TITLE_H + 16u;
-        draw_text(bx + 24, py, i18n(MSG_POWER_CONFIRM), THEME_FG, 1);
+        draw_fit(bx + 24, py, w->w - 48u, FONT_HEIGHT, i18n(MSG_POWER_CONFIRM), THEME_FG, false);
         py += FONT_LINE + 12u;
         draw_button(bx + 24, py, 140, 40, i18n(MSG_HOME_POWER),
                     s_hover == HIT_POWER_OK);

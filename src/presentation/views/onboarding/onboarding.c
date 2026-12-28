@@ -41,11 +41,11 @@ enum ob_step {
 
 #define NAME_MAX 24u
 #define PASS_MAX 32u
-#define FIELD_H  ui_px(34u)
-#define PLACE_H  ui_px(16u)
-#define ROW_H    ui_px(44u)
+#define FIELD_H  ui_at_least(36u, 36u)
+#define PLACE_H  ui_at_least(20u, 20u)
+#define ROW_H    ui_at_least(44u, 38u)
 #define ROW_GAP  ui_px(10u)
-#define BTN_H    ui_px(38u)
+#define BTN_H    ui_at_least(40u, 38u)
 #define LOGO     BRAND_LOGIN_W
 #define OB_ENTER_MS 240u
 #define OB_CHECK_STEP_MS 70u
@@ -152,9 +152,11 @@ static void ob_layout(struct ob_geom *g, enum ob_step step)
 
     g->cx = w / 2u;
     g->cw = ui_content_w();
+    if (g->cw < 540u) g->cw = w >= 588u ? 540u : (w > 48u ? w - 48u : w);
     g->x0 = (w > g->cw) ? (w - g->cw) / 2u : ui_margin();
     g->btn_h = BTN_H;
-    g->btn_w = ui_px(160u);
+    g->btn_w = ui_at_least(160u, 156u);
+    if (g->btn_w > 168u) g->btn_w = 168u;
     g->wifi_rows = (h >= 1440u) ? 5u : ((h >= 900u) ? 4u : ((h >= 700u) ? 3u : 2u));
     g->content_h = ob_content_h(step);
 
@@ -460,7 +462,7 @@ static void ob_draw_pass_dots(u32 x, u32 y, u32 h, const char *pass)
 
 static void ob_draw_glass_pill(u32 x, u32 y, u32 w, u32 h, u8 focus)
 {
-    u8 glass_a = mix_u8(38u, 86u, focus);
+    u8 glass_a = mix_u8(182u, 236u, focus);
 
     draw_glass(x, y, w, h, h / 2u, OB_GLASS, glass_a);
     if (w > 24u) {
@@ -520,7 +522,6 @@ static void draw_step(enum ob_step step, u32 hit, u32 lang_focus, bool field_on,
     struct ob_geom g;
     const char *title = "";
     const char *body = "";
-    u32 w = fb_width();
     i32 dy = enter_dy();
     u32 title_y;
     u32 body_y;
@@ -535,6 +536,10 @@ static void draw_step(enum ob_step step, u32 hit, u32 lang_focus, bool field_on,
     draw_bg_login();
     fb_overlay(4, 10, 22, 22u);
 
+    if (g.x0 >= 16u) {
+        draw_round_fill(g.x0 - 16u, g.logo_y - 12u, g.cw + 32u,
+                        g.btn_y + g.btn_h + 24u - g.logo_y, 28u, OB_WHITE, 236u);
+    }
     ob_draw_logo(g.logo_x, g.logo_y);
     ob_draw_dots(&g, step);
 
@@ -563,17 +568,8 @@ static void draw_step(enum ob_step step, u32 hit, u32 lang_focus, bool field_on,
     }
 
     {
-        u32 tw = draw_text_width(title, 1);
-        u32 bw = draw_text_width(body, 1);
-        u32 tx = (w > tw) ? (w - tw) / 2u : g.x0;
-        u32 bx = (bw <= g.cw) ? ((w > bw) ? (w - bw) / 2u : g.x0) : g.x0;
-
-        ob_label(tx, title_y, title, 1);
-        if (bw <= g.cw) {
-            draw_text(bx, body_y, body, muted_col(), 1);
-        } else {
-            draw_text_clip(g.x0, body_y, g.x0 + g.cw, body, muted_col(), 1);
-        }
+        draw_fit(g.x0, title_y, g.cw, FONT_HEIGHT, title, chrome_col(), true);
+        draw_fit(g.x0, body_y, g.cw, 24u, body, muted_col(), true);
     }
 
     (void)lang_focus;
@@ -593,8 +589,8 @@ static void draw_step(enum ob_step step, u32 hit, u32 lang_focus, bool field_on,
             draw_text_clip(g.x0, content_y, g.x0 + g.cw, i18n(MSG_OB_WIFI_SCAN),
                            muted_col(), 1);
         } else if (n == 0) {
-            draw_text_clip(g.x0, content_y, g.x0 + g.cw, i18n(MSG_OB_WIFI_NONE),
-                           muted_col(), 1);
+            draw_fit(g.x0, content_y, g.cw, 24u, i18n(MSG_OB_WIFI_NONE),
+                     muted_col(), true);
         } else {
             u32 i;
             u32 row_y = content_y;
@@ -609,7 +605,7 @@ static void draw_step(enum ob_step step, u32 hit, u32 lang_focus, bool field_on,
                 const char *nm = (nb != NULL) ? nb->ssid : "";
 
                 ob_draw_glass_pill(g.x0, row_y, g.cw, ROW_H, on ? 255u : 24u);
-                draw_text_clip(g.x0 + 18u, row_y + 12u, g.x0 + g.cw - 52u, nm,
+                draw_text_clip(g.x0 + 18u, row_y + (ROW_H - FONT_HEIGHT) / 2u, g.x0 + g.cw - 52u, nm,
                                OB_WHITE, 1);
                 if (nb != NULL && nb->sec != WLAN_SEC_OPEN) {
                     ob_draw_lock(g.x0 + g.cw - 50u, row_y + 14u, OB_WHITE, 220u);
@@ -624,7 +620,7 @@ static void draw_step(enum ob_step step, u32 hit, u32 lang_focus, bool field_on,
                 bool on = (s_net == ei) || (hit == HIT_NET0 + ei);
 
                 ob_draw_glass_pill(g.x0, row_y, g.cw, ROW_H, on ? 255u : 24u);
-                draw_text(g.x0 + 18u, row_y + 12u, i18n(MSG_OB_NET_WIRED),
+                draw_text(g.x0 + 18u, row_y + (ROW_H - FONT_HEIGHT) / 2u, i18n(MSG_OB_NET_WIRED),
                           OB_WHITE, 1);
                 row_y += ROW_H + ROW_GAP;
             }
@@ -860,6 +856,10 @@ static void commit_user(void)
     fb_compose_begin();
     draw_bg_login();
     fb_overlay(4, 10, 22, 22u);
+    if (g.x0 >= 16u) {
+        draw_round_fill(g.x0 - 16u, g.logo_y - 12u, g.cw + 32u,
+                        g.btn_y + g.btn_h + 24u - g.logo_y, 28u, OB_WHITE, 236u);
+    }
     ob_draw_logo(g.logo_x, g.logo_y);
     tw = draw_text_width(i18n(MSG_OB_CREATING), 1);
     tx = (fb_width() > tw) ? (fb_width() - tw) / 2u : g.x0;

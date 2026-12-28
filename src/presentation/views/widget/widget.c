@@ -101,7 +101,7 @@ static u8 approach_timed(u8 cur, u8 dest, u32 dur_ms)
 
 static void paint_glass(u32 x, u32 y, u32 w, u32 h, u8 focus, u8 press)
 {
-    u8 glass_a = mix_u8(38u, 86u, focus);
+    u8 glass_a = mix_u8(182u, 236u, focus);
     u32 inset = ((u32)press * 2u) / 255u;
     u32 lift = ((u32)focus * 1u) / 255u;
     u32 sink = ((u32)press * 2u) / 255u;
@@ -124,18 +124,8 @@ static void paint_glass(u32 x, u32 y, u32 w, u32 h, u8 focus, u8 press)
 
 static void paint_label(u32 x, u32 y, u32 w, u32 h, const char *label, u8 press)
 {
-    u32 tw;
-    u32 tx;
-    u32 ty;
-
-    if (label == NULL) {
-        return;
-    }
-    tw = draw_text_width(label, 1);
-    tx = x + (w > tw ? (w - tw) / 2u : 0);
-    ty = y + (h > FONT_HEIGHT ? (h - FONT_HEIGHT) / 2u : 0) +
-         (((u32)press + 127u) / 255u);
-    draw_text(tx, ty, label, W_WHITE, 1);
+    if (w <= 16u) return;
+    draw_fit(x + 8u, y + (((u32)press + 127u) / 255u), w - 16u, h, label, W_WHITE, true);
 }
 
 static bool widget_hot(u32 x, u32 y, u32 w, u32 h, bool enabled)
