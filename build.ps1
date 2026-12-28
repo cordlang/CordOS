@@ -25,20 +25,38 @@ $cflags = @(
     "-fno-pie", "-m32", "-march=i686", "-mno-mmx", "-mno-sse", "-mno-sse2",
     "-msoft-float", "-Wall", "-Wextra", "-Werror", "-O2",
     "-Isrc/include"
+    $(Get-ChildItem src/include -Directory | ForEach-Object { "-I$($_.FullName)" })
 )
 
 New-Item -ItemType Directory -Force -Path "build", "iso\boot\grub" | Out-Null
 
-& $cc -m32 -c "src\boot.s" -o "build\boot.o"
-& $cc -m32 -c "src\isr.s" -o "build\isr_asm.o"
+& $cc -m32 -c "src/adapters/boot/boot/boot.s" -o "build\boot.o"
+& $cc -m32 -c "src/adapters/arch/i386/isr/isr.s" -o "build\isr_asm.o"
 
 $sources = @(
-    "config", "string", "io", "utf8", "vga", "panic", "multiboot",
-    "gdt", "idt", "pic", "isr", "pit", "time", "keyboard",
-    "pmm", "vmm", "heap", "page_fault", "kernel"
+    "src/kernel/core/config/config.c"
+    "src/kernel/core/string/string.c"
+    "src/kernel/core/io/io.c"
+    "src/kernel/core/utf8/utf8.c"
+    "src/adapters/hardware/vga/vga.c"
+    "src/kernel/core/panic/panic.c"
+    "src/adapters/boot/multiboot/multiboot.c"
+    "src/adapters/arch/i386/gdt/gdt.c"
+    "src/adapters/arch/i386/idt/idt.c"
+    "src/adapters/arch/x86_64/pic/pic.c"
+    "src/adapters/arch/i386/isr/isr.c"
+    "src/adapters/arch/x86_64/pit/pit.c"
+    "src/adapters/hardware/time/time.c"
+    "src/adapters/hardware/keyboard/keyboard.c"
+    "src/adapters/arch/i386/pmm/pmm.c"
+    "src/adapters/arch/i386/vmm/vmm.c"
+    "src/kernel/memory/heap/heap.c"
+    "src/kernel/memory/page_fault/page_fault.c"
+    "src/adapters/arch/i386/kernel/kernel.c"
 )
-foreach ($name in $sources) {
-    & $cc @cflags -c "src\$name.c" -o "build\$name.o"
+foreach ($source in $sources) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($source)
+    & $cc @cflags -c $source -o "build\$name.o"
 }
 
 $objs = @(

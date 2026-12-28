@@ -57,7 +57,7 @@ Makefile                 # ARCH=x86_64 por defecto
 |---|---|---|---|
 | A-toolchain | Instalar `x86_64-elf-*`, verificar versiones | **hecho** | gcc 13.2.0 / binutils 2.42 in `~/opt/cross64`; see `agent-notes/PHASE3_A.md` |
 | B-boot | `boot64.s`, Multiboot2, `linker64.ld`, entry a C | hecho | Ver `agent-notes/PHASE3_B.md`; Makefile rules para E |
-| C-cpu | GDT64, IDT64, ISR stubs 64, PIC/PIT/kbd smoke | listo | `src/arch/x86_64/*` + `agent-notes/PHASE3_C.md`; i386 OK |
+| C-cpu | GDT64, IDT64, ISR stubs 64, PIC/PIT/kbd smoke | listo | `src/adapters/arch/x86_64/*` + `agent-notes/PHASE3_C.md`; i386 OK |
 | D-mm | PMM/VMM/heap/page_fault para 64-bit | hecho | Identity heap; `agent-notes/PHASE3_D.md` |
 | E-build | Makefile/build.ps1 `ARCH=x86_64` default + README | hecho | `ARCH=i386` OK; 64 vía Make/WSL |
 

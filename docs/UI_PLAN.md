@@ -118,18 +118,15 @@ En splash, **login** y Home, al quitar chrome secundario, debe seguir siendo rec
 ### 3.2 Piezas de código objetivo (nombres)
 
 ```text
-src/ui/
-  boot_ui.c          # splash + stages
-  session.c          # login/home orquestación
-  compositor.c       # superficies, z-order mínimo
-  draw.c             # fill, blit, rect, text
-  font.c             # bitmap font propia primero
-  theme.c            # tokens
-  input_ui.c         # foco, atajos
-  widgets/
-    label.c button.c list.c field.c
-apps/                # más adelante: settings, files, about
-docs/UI_PLAN.md      # este archivo
+src/
+  kernel/                 Entrada, núcleo, memoria, procesos, archivos y red
+  adapters/               Arranque, CPU, hardware, almacenamiento y red
+  presentation/views/     Escritorio, login, sesión, onboarding y widgets
+  presentation/graphics/  Dibujo, fuentes, superficies y composición
+  presentation/shell/     Consola de emergencia e idiomas
+  include/ports/          Contratos de red y dispositivos de bloques
+  include/<módulo>/       Cabeceras públicas
+user/apps/                Terminal y prueba de escritura en espacio de usuario
 ```
 
 La shell de texto (`shell.c`) permanece como **consola de emergencia** (`Ctrl+Alt+F1` conceptual o comando `shell`).
@@ -378,7 +375,7 @@ Entregables:
 
 ### Ola 1 — Framebuffer real + font + Home gráfico
 
-**Estado:** MVP gráfico — `src/ui/gfx_session.c` + `draw`/`font`; GRUB `gfxpayload=1920x1080x32`; fallback a texto si no hay FB.
+**Estado:** MVP gráfico — `src/presentation/views/session/session.c` + `draw`/`font`; GRUB `gfxpayload=1920x1080x32`; fallback a texto si no hay FB.
 
 - Draw rect/fill/text con font bitmap propia.
 - Home gráfico según layout §6.
@@ -446,7 +443,7 @@ Respuestas propuestas (cambiar aquí si no):
 | D3 | ¿Terminal = shell actual? | **Sí** hasta TTY real |
 | D4 | ¿Apagar real o mensaje? | Mensaje + `hlt` hasta ACPI |
 | D5 | ¿Marca visual definitiva? | Mantener tokens §2; renombrar `temporal` en sesión aparte |
-| D6 | ¿Idioma UI? | **Hecho (MVP):** selector al boot + `lang=es\|en` (cmdline/GRUB) + `lang` en shell; tablas en `src/i18n.c` |
+| D6 | ¿Idioma UI? | **Hecho (MVP):** selector al boot + `lang=es\|en` (cmdline/GRUB) + `lang` en shell; tablas en `src/presentation/shell/i18n/i18n.c` |
 | D7 | ¿Credencial Ola 0? | Usuario `guest` / clave `temporal` (documentada en USER.md) |
 
 ---

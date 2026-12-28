@@ -12,7 +12,7 @@ INC := -Isrc/include \
 	-Isrc/include/kernel -Isrc/include/boot -Isrc/include/arch \
 	-Isrc/include/mm -Isrc/include/proc -Isrc/include/drivers \
 	-Isrc/include/fs -Isrc/include/ui -Isrc/include/shell \
-	-Isrc/include/net -Iout
+	-Isrc/include/ports -Isrc/include/net -Iout
 
 PUB_HDRS := $(wildcard src/include/*.h) \
 	$(wildcard src/include/*/*.h) \
@@ -64,49 +64,49 @@ all: out/cordos32.iso
 build:
 	mkdir -p out iso/boot/grub
 
-out/boot.o: src/boot/boot.s | build
+out/boot.o: src/adapters/boot/boot/boot.s | build
 	$(CC) -m32 -c $< -o $@
 
-out/isr_asm.o: src/arch/i386/isr.s | build
+out/isr_asm.o: src/adapters/arch/i386/isr/isr.s | build
 	$(CC) -m32 -c $< -o $@
 
-out/config.o: src/kernel/config.c $(PUB_HDRS) | build
+out/config.o: src/kernel/core/config/config.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/string.o: src/kernel/string.c $(PUB_HDRS) | build
+out/string.o: src/kernel/core/string/string.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/io.o: src/kernel/io.c $(PUB_HDRS) | build
+out/io.o: src/kernel/core/io/io.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/utf8.o: src/kernel/utf8.c $(PUB_HDRS) | build
+out/utf8.o: src/kernel/core/utf8/utf8.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/vga.o: src/drivers/vga.c $(PUB_HDRS) | build
+out/vga.o: src/adapters/hardware/vga/vga.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/panic.o: src/kernel/panic.c $(PUB_HDRS) | build
+out/panic.o: src/kernel/core/panic/panic.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/multiboot.o: src/boot/multiboot.c $(PUB_HDRS) | build
+out/multiboot.o: src/adapters/boot/multiboot/multiboot.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/gdt.o: src/arch/i386/gdt.c $(PUB_HDRS) | build
+out/gdt.o: src/adapters/arch/i386/gdt/gdt.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/idt.o: src/arch/i386/idt.c $(PUB_HDRS) | build
+out/idt.o: src/adapters/arch/i386/idt/idt.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/pic.o: src/arch/x86_64/pic.c $(PUB_HDRS) | build
+out/pic.o: src/adapters/arch/x86_64/pic/pic.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/isr.o: src/arch/i386/isr.c $(PUB_HDRS) | build
+out/isr.o: src/adapters/arch/i386/isr/isr.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/pit.o: src/arch/x86_64/pit.c $(PUB_HDRS) | build
+out/pit.o: src/adapters/arch/x86_64/pit/pit.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/time.o: src/drivers/time.c $(PUB_HDRS) | build
+out/time.o: src/adapters/hardware/time/time.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/keyboard.o: src/drivers/keyboard.c $(PUB_HDRS) | build
+out/keyboard.o: src/adapters/hardware/keyboard/keyboard.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/pmm.o: src/arch/i386/pmm.c $(PUB_HDRS) | build
+out/pmm.o: src/adapters/arch/i386/pmm/pmm.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/vmm.o: src/arch/i386/vmm.c $(PUB_HDRS) | build
+out/vmm.o: src/adapters/arch/i386/vmm/vmm.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/heap.o: src/mm/heap.c $(PUB_HDRS) | build
+out/heap.o: src/kernel/memory/heap/heap.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/page_fault.o: src/mm/page_fault.c $(PUB_HDRS) | build
+out/page_fault.o: src/kernel/memory/page_fault/page_fault.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
-out/kernel.o: src/arch/i386/kernel.c $(PUB_HDRS) | build
+out/kernel.o: src/adapters/arch/i386/kernel/kernel.c $(PUB_HDRS) | build
 	$(CC) $(CFLAGS) -c $< -o $@
 
 out/cordos32.bin: $(KERNEL_OBJS) linker.ld
@@ -264,141 +264,141 @@ build:
 	mkdir -p out out/isoroot/boot/grub out/user
 
 # --- asm ---
-out/boot64.o: src/boot/boot64.s | build
+out/boot64.o: src/adapters/boot/boot64/boot64.s | build
 	$(CC64) -c $< -o $@
-out/isr64_asm.o: src/arch/x86_64/isr64.s | build
+out/isr64_asm.o: src/adapters/arch/x86_64/isr64/isr64.s | build
 	$(CC64) -c $< -o $@
-out/switch.o: src/arch/x86_64/switch.s | build
+out/switch.o: src/adapters/arch/x86_64/switch/switch.s | build
 	$(CC64) -c $< -o $@
-out/syscall_entry.o: src/arch/x86_64/syscall_entry.s | build
+out/syscall_entry.o: src/adapters/arch/x86_64/syscall_entry/syscall_entry.s | build
 	$(CC64) -c $< -o $@
 
 # --- C: boot / arch / kernel / mm / proc ---
-out/gdt64.o: src/arch/x86_64/gdt64.c $(PUB_HDRS) | build
+out/gdt64.o: src/adapters/arch/x86_64/gdt64/gdt64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/idt64.o: src/arch/x86_64/idt64.c $(PUB_HDRS) | build
+out/idt64.o: src/adapters/arch/x86_64/idt64/idt64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/isr64.o: src/arch/x86_64/isr64.c $(PUB_HDRS) | build
+out/isr64.o: src/adapters/arch/x86_64/isr64/isr64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/pic64.o: src/arch/x86_64/pic.c $(PUB_HDRS) | build
+out/pic64.o: src/adapters/arch/x86_64/pic/pic.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/pit64.o: src/arch/x86_64/pit.c $(PUB_HDRS) | build
+out/pit64.o: src/adapters/arch/x86_64/pit/pit.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/kernel64.o: src/kernel/kernel64.c $(PUB_HDRS) | build
+out/kernel64.o: src/kernel/entry/kernel64/kernel64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/config64.o: src/kernel/config.c $(PUB_HDRS) | build
+out/config64.o: src/kernel/core/config/config.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/string64.o: src/kernel/string.c $(PUB_HDRS) | build
+out/string64.o: src/kernel/core/string/string.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/io64.o: src/kernel/io.c $(PUB_HDRS) | build
+out/io64.o: src/kernel/core/io/io.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/utf864.o: src/kernel/utf8.c $(PUB_HDRS) | build
+out/utf864.o: src/kernel/core/utf8/utf8.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/panic64.o: src/kernel/panic.c $(PUB_HDRS) | build
+out/panic64.o: src/kernel/core/panic/panic.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/multiboot2.o: src/boot/multiboot2.c $(PUB_HDRS) | build
+out/multiboot2.o: src/adapters/boot/multiboot2/multiboot2.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/pmm64.o: src/mm/pmm64.c $(PUB_HDRS) | build
+out/pmm64.o: src/kernel/memory/pmm64/pmm64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/vmm64.o: src/mm/vmm64.c $(PUB_HDRS) | build
+out/vmm64.o: src/kernel/memory/vmm64/vmm64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/heap64.o: src/mm/heap.c $(PUB_HDRS) | build
+out/heap64.o: src/kernel/memory/heap/heap.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/kselftest.o: src/kernel/kselftest.c $(PUB_HDRS) | build
+out/kselftest.o: src/kernel/core/kselftest/kselftest.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/sysmon.o: src/kernel/sysmon.c $(PUB_HDRS) | build
+out/sysmon.o: src/kernel/core/sysmon/sysmon.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/page_fault64.o: src/mm/page_fault.c $(PUB_HDRS) | build
+out/page_fault64.o: src/kernel/memory/page_fault/page_fault.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/task.o: src/proc/task.c $(PUB_HDRS) | build
+out/task.o: src/kernel/process/task/task.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/sched.o: src/proc/sched.c $(PUB_HDRS) | build
+out/sched.o: src/kernel/process/sched/sched.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/user.o: src/proc/user.c $(PUB_HDRS) | build
+out/user.o: src/kernel/process/user/user.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/elf64.o: src/proc/elf64.c $(PUB_HDRS) | build
+out/elf64.o: src/kernel/process/elf64/elf64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/console.o: src/proc/console.c $(PUB_HDRS) | build
+out/console.o: src/kernel/process/console/console.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/syscall.o: src/proc/syscall.c $(PUB_HDRS) | build
+out/syscall.o: src/kernel/process/syscall/syscall.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/ipc.o: src/proc/ipc.c $(PUB_HDRS) | build
+out/ipc.o: src/kernel/process/ipc/ipc.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/spinlock.o: src/proc/spinlock.c $(PUB_HDRS) | build
+out/spinlock.o: src/kernel/process/spinlock/spinlock.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/smp.o: src/proc/smp.c $(PUB_HDRS) | build
+out/smp.o: src/kernel/process/smp/smp.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 
 # --- drivers ---
-out/vga64.o: src/drivers/vga64.c $(PUB_HDRS) | build
+out/vga64.o: src/adapters/hardware/vga64/vga64.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/time64.o: src/drivers/time.c $(PUB_HDRS) | build
+out/time64.o: src/adapters/hardware/time/time.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/rtc.o: src/drivers/rtc.c $(PUB_HDRS) | build
+out/rtc.o: src/adapters/hardware/rtc/rtc.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/keyboard64.o: src/drivers/keyboard.c $(PUB_HDRS) | build
+out/keyboard64.o: src/adapters/hardware/keyboard/keyboard.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/mouse.o: src/drivers/mouse.c $(PUB_HDRS) | build
+out/mouse.o: src/adapters/hardware/mouse/mouse.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/serial.o: src/drivers/serial.c $(PUB_HDRS) | build
+out/serial.o: src/adapters/hardware/serial/serial.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/pci.o: src/drivers/pci.c $(PUB_HDRS) | build
+out/pci.o: src/adapters/hardware/pci/pci.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/virtio_net.o: src/drivers/virtio_net.c $(PUB_HDRS) | build
+out/virtio_net.o: src/adapters/hardware/virtio_net/virtio_net.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/ehci.o: src/drivers/usb/ehci.c $(PUB_HDRS) | build
+out/ehci.o: src/adapters/hardware/usb/ehci/ehci.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/usb_msc.o: src/drivers/usb/msc.c $(PUB_HDRS) | build
+out/usb_msc.o: src/adapters/hardware/usb/msc/msc.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/usb_hid.o: src/drivers/usb/hid.c $(PUB_HDRS) | build
+out/usb_hid.o: src/adapters/hardware/usb/hid/hid.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/camera.o: src/drivers/usb/camera.c $(PUB_HDRS) | build
+out/camera.o: src/adapters/hardware/usb/camera/camera.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/wlan.o: src/drivers/wifi/wlan.c $(PUB_HDRS) | build
+out/wlan.o: src/adapters/hardware/wifi/wlan/wlan.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/wlan_host.o: src/drivers/wifi/wlan_host.c $(PUB_HDRS) | build
+out/wlan_host.o: src/adapters/hardware/wifi/wlan_host/wlan_host.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/rtl8187.o: src/drivers/wifi/rtl8187.c $(PUB_HDRS) | build
+out/rtl8187.o: src/adapters/hardware/wifi/rtl8187/rtl8187.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/e1000.o: src/drivers/e1000.c $(PUB_HDRS) | build
+out/e1000.o: src/adapters/hardware/e1000/e1000.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/pcnet.o: src/drivers/pcnet.c $(PUB_HDRS) | build
+out/pcnet.o: src/adapters/hardware/pcnet/pcnet.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/nic.o: src/net/nic.c $(PUB_HDRS) | build
+out/nic.o: src/adapters/network/nic/nic.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/net.o: src/net/net.c $(PUB_HDRS) | build
+out/net.o: src/kernel/network/net/net.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/fb.o: src/drivers/fb.c $(PUB_HDRS) | build
+out/fb.o: src/adapters/hardware/fb/fb.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/gamma_lut.o: src/drivers/gamma_lut.c $(PUB_HDRS) | build
+out/gamma_lut.o: src/adapters/hardware/gamma_lut/gamma_lut.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/power.o: src/drivers/power.c $(PUB_HDRS) | build
+out/power.o: src/adapters/hardware/power/power.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/audio.o: src/drivers/audio.c $(PUB_HDRS) | build
+out/audio.o: src/adapters/hardware/audio/audio.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/ata.o: src/drivers/ata.c $(PUB_HDRS) | build
+out/ata.o: src/adapters/hardware/ata/ata.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/blk.o: src/drivers/blk.c $(PUB_HDRS) | build
+out/blk.o: src/adapters/storage/blk/blk.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/ahci.o: src/drivers/ahci.c $(PUB_HDRS) | build
+out/ahci.o: src/adapters/hardware/ahci/ahci.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 
 # --- fs / shell ---
-out/vfs.o: src/fs/vfs.c $(PUB_HDRS) | build
+out/vfs.o: src/kernel/filesystem/vfs/vfs.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/nosfs.o: src/fs/nosfs.c $(PUB_HDRS) | build
+out/nosfs.o: src/kernel/filesystem/nosfs/nosfs.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/nosfs_disk.o: src/fs/nosfs_disk.c $(PUB_HDRS) | build
+out/nosfs_disk.o: src/kernel/filesystem/nosfs_disk/nosfs_disk.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/persist.o: src/fs/persist.c $(PUB_HDRS) | build
+out/persist.o: src/kernel/filesystem/persist/persist.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/userdb.o: src/fs/userdb.c $(PUB_HDRS) | build
+out/userdb.o: src/kernel/filesystem/userdb/userdb.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/sha256.o: src/kernel/sha256.c $(PUB_HDRS) | build
+out/sha256.o: src/kernel/core/sha256/sha256.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/initrd.o: src/fs/initrd.c $(PUB_HDRS) | build
+out/initrd.o: src/kernel/filesystem/initrd/initrd.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/shell.o: src/shell/shell.c $(PUB_HDRS) | build
+out/shell.o: src/presentation/shell/shell/shell.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 
 I18N_JSON := $(wildcard assets/i18n/*.json)
@@ -406,7 +406,7 @@ I18N_JSON := $(wildcard assets/i18n/*.json)
 out/i18n_gen.h out/i18n_data.c: tools/gen_i18n.py $(I18N_JSON) | build
 	$(PY) tools/gen_i18n.py
 
-out/i18n.o: src/shell/i18n.c out/i18n_gen.h $(PUB_HDRS) | build
+out/i18n.o: src/presentation/shell/i18n/i18n.c out/i18n_gen.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 out/i18n_data.o: out/i18n_data.c out/i18n_gen.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
@@ -414,61 +414,61 @@ out/i18n_data.o: out/i18n_data.c out/i18n_gen.h $(PUB_HDRS) | build
 $(KERNEL64_OBJS): out/i18n_gen.h
 
 # --- ui ---
-out/lang_select.o: src/ui/session/lang_select.c $(PUB_HDRS) | build
+out/lang_select.o: src/presentation/views/lang_select/lang_select.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/onboarding.o: src/ui/session/onboarding.c $(PUB_HDRS) | build
+out/onboarding.o: src/presentation/views/onboarding/onboarding.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/session.o: src/ui/session/session.c $(PUB_HDRS) | build
+out/session.o: src/presentation/views/session/session.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/login.o: src/ui/login/login.c src/include/ui/brand.h $(PUB_HDRS) | build
+out/login.o: src/presentation/views/login/login.c src/include/ui/brand.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/desktop.o: src/ui/desktop/desktop.c src/ui/desktop/desktop_priv.h $(PUB_HDRS) | build
+out/desktop.o: src/presentation/views/desktop/desktop.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/desktop_win.o: src/ui/desktop/desktop_win.c src/ui/desktop/desktop_priv.h $(PUB_HDRS) | build
+out/desktop_win.o: src/presentation/views/desktop/desktop_win.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/desktop_chrome.o: src/ui/desktop/desktop_chrome.c src/ui/desktop/desktop_priv.h $(PUB_HDRS) | build
+out/desktop_chrome.o: src/presentation/views/desktop/desktop_chrome.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/desktop_spot.o: src/ui/desktop/desktop_spot.c src/ui/desktop/desktop_priv.h $(PUB_HDRS) | build
+out/desktop_spot.o: src/presentation/views/desktop/desktop_spot.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/desktop_input.o: src/ui/desktop/desktop_input.c src/ui/desktop/desktop_priv.h $(PUB_HDRS) | build
+out/desktop_input.o: src/presentation/views/desktop/desktop_input.c src/presentation/views/desktop/desktop_priv.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/clipboard.o: src/ui/clipboard.c $(PUB_HDRS) | build
+out/clipboard.o: src/presentation/views/clipboard/clipboard.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/notify.o: src/ui/notify.c $(PUB_HDRS) | build
+out/notify.o: src/presentation/views/notify/notify.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/screenshot.o: src/ui/screenshot.c $(PUB_HDRS) | build
+out/screenshot.o: src/presentation/views/screenshot/screenshot.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/draw.o: src/ui/gfx/draw.c $(PUB_HDRS) | build
+out/draw.o: src/presentation/graphics/draw/draw.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/surface.o: src/ui/gfx/surface.c $(PUB_HDRS) | build
+out/surface.o: src/presentation/graphics/surface/surface.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/compositor.o: src/ui/gfx/compositor.c $(PUB_HDRS) | build
+out/compositor.o: src/presentation/graphics/compositor/compositor.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/metrics.o: src/ui/gfx/metrics.c $(PUB_HDRS) | build
+out/metrics.o: src/presentation/graphics/metrics/metrics.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/widget.o: src/ui/widgets/widget.c $(PUB_HDRS) | build
+out/widget.o: src/presentation/views/widget/widget.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/cursor_data.o: src/ui/gfx/cursor_data.c $(PUB_HDRS) | build
+out/cursor_data.o: src/presentation/graphics/cursor_data/cursor_data.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/font.o: src/ui/gfx/font.c out/wallpaper.rgb $(PUB_HDRS) | build
+out/font.o: src/presentation/graphics/font/font.c out/wallpaper.rgb $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/fb_console.o: src/ui/gfx/fb_console.c $(PUB_HDRS) | build
+out/fb_console.o: src/presentation/graphics/fb_console/fb_console.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/animation.o: src/ui/gfx/animation.c $(PUB_HDRS) | build
+out/animation.o: src/presentation/graphics/animation/animation.c $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
-out/brand_draw.o: src/ui/gfx/brand_draw.c src/include/ui/brand.h $(PUB_HDRS) | build
+out/brand_draw.o: src/presentation/graphics/brand_draw/brand_draw.c src/include/ui/brand.h $(PUB_HDRS) | build
 	$(CC64) $(CFLAGS64) -c $< -o $@
 
 # --- generated assets ---
 out/icon48.rgba out/icon24.rgba: tools/gen_icons.py | build
 	$(PY) tools/gen_icons.py || $(PY) tools/gen_asset_placeholders.py
 
-out/icons.o: src/ui/gfx/icons.s out/icon48.rgba out/icon24.rgba | build
-	$(CC64) -c src/ui/gfx/icons.s -o $@
+out/icons.o: src/presentation/graphics/icons/icons.s out/icon48.rgba out/icon24.rgba | build
+	$(CC64) -c src/presentation/graphics/icons/icons.s -o $@
 
-out/wallpaper.o: src/ui/gfx/wallpaper.s out/wallpaper.rgb \
+out/wallpaper.o: src/presentation/graphics/wallpaper/wallpaper.s out/wallpaper.rgb \
 		out/login_wallpaper.rgb out/login_wallpaper_alt.rgb | build
-	$(CC64) -c src/ui/gfx/wallpaper.s -o $@
+	$(CC64) -c src/presentation/graphics/wallpaper/wallpaper.s -o $@
 
 out/brand_logo.rgba out/brand_login.rgba out/brand_name.rgba \
 out/splash.png src/include/ui/brand.h: \
@@ -476,9 +476,9 @@ out/splash.png src/include/ui/brand.h: \
 		assets/logo/cordos_name_white.svg | build
 	$(PY) tools/gen_brand.py || $(PY) tools/gen_asset_placeholders.py
 
-out/brand.o: src/ui/gfx/brand.s out/brand_logo.rgba out/brand_login.rgba \
+out/brand.o: src/presentation/graphics/brand/brand.s out/brand_logo.rgba out/brand_login.rgba \
 		out/brand_name.rgba | build
-	$(CC64) -c src/ui/gfx/brand.s -o $@
+	$(CC64) -c src/presentation/graphics/brand/brand.s -o $@
 
 out/wallpaper.rgb: assets/backgrounds/default.png | build
 	$(PY) -c "from PIL import Image; im=Image.open('assets/backgrounds/default.png').convert('RGB'); im=im.resize((1920,1080), Image.Resampling.LANCZOS) if im.size!=(1920,1080) else im; open('out/wallpaper.rgb','wb').write(im.tobytes('raw','RGB'))"
@@ -500,10 +500,10 @@ USER_CFLAGS64 := -std=c11 -ffreestanding -nostdlib -fno-builtin \
 out/user/syscall.o: user/libnos/syscall.S | build
 	$(CC64) $(USER_CFLAGS64) -c $< -o $@
 
-out/user/test_write.o: user/test_write.c user/libnos/syscall.h | build
+out/user/test_write.o: user/apps/test_write/test_write.c user/libnos/syscall.h | build
 	$(CC64) $(USER_CFLAGS64) -c $< -o $@
 
-out/user/term.o: user/term.c user/libnos/syscall.h | build
+out/user/term.o: user/apps/term/term.c user/libnos/syscall.h | build
 	$(CC64) $(USER_CFLAGS64) -c $< -o $@
 
 out/user_hello.elf: out/user/test_write.o out/user/syscall.o user/hello.ld
@@ -514,18 +514,18 @@ out/user_term.elf: out/user/term.o out/user/syscall.o user/hello.ld
 	$(LD64) -nostdlib -m elf_x86_64 -T user/hello.ld --build-id=none -o $@ \
 		out/user/term.o out/user/syscall.o
 
-out/user_hello_blob.o: src/proc/user_hello_blob.s out/user_hello.elf | build
-	$(CC64) -c src/proc/user_hello_blob.s -o $@
+out/user_hello_blob.o: src/kernel/process/user_hello_blob/user_hello_blob.s out/user_hello.elf | build
+	$(CC64) -c src/kernel/process/user_hello_blob/user_hello_blob.s -o $@
 
-out/user_term_blob.o: src/proc/user_term_blob.s out/user_term.elf | build
-	$(CC64) -c src/proc/user_term_blob.s -o $@
+out/user_term_blob.o: src/kernel/process/user_term_blob/user_term_blob.s out/user_term.elf | build
+	$(CC64) -c src/kernel/process/user_term_blob/user_term_blob.s -o $@
 
 userland: out/user_hello.elf out/user_term.elf
 
 check-host: | build
 	gcc -std=c11 -Wall -Wextra -Werror -O2 -fno-builtin \
 		-I src/include -I src/include/kernel \
-		tests/host/test_core.c src/kernel/string.c src/kernel/utf8.c \
+		tests/host/test_core.c src/kernel/core/string/string.c src/kernel/core/utf8/utf8.c \
 		-o out/test_core
 	out/test_core
 

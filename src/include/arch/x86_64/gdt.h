@@ -2,7 +2,7 @@
 #define CORDOS_ARCH_X86_64_GDT_H
 
 /*
- * Long-mode GDT implementation: src/arch/x86_64/gdt64.c
+ * Long-mode GDT implementation: src/adapters/arch/x86_64/gdt64/gdt64.c
  * Public API: gdt_init() via gdt.h (selectors unchanged).
  *
  * Layout:

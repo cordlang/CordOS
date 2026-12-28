@@ -88,17 +88,14 @@ Guía completa: [`docs/USER.md`](docs/USER.md).
 
 ```text
 src/
-  boot/          Multiboot, entrada 64-bit
-  arch/x86_64/   GDT, IDT, ISR, PIC, PIT, context switch
-  arch/i386/     demo 32-bit (congelada)
-  kernel/        kmain, panic, string, selftest
-  mm/            PMM, VMM, heap
-  proc/          tareas, scheduler, syscalls
-  drivers/       framebuffer, teclado, ratón, PCI, disco, red
-  fs/            VFS, NosFS, initrd, usuarios
-  ui/            draw, login, desktop, splash, onboarding
-  shell/         shell de emergencia, i18n
-  include/       headers públicos por módulo
+  kernel/                 Entrada, núcleo, memoria, procesos, archivos y red
+  adapters/               Arranque, CPU, hardware, almacenamiento y red
+  presentation/views/     Escritorio, login, sesión, onboarding y widgets
+  presentation/graphics/  Dibujo, fuentes, superficies y composición
+  presentation/shell/     Consola de emergencia e idiomas
+  include/ports/          Contratos de red y dispositivos de bloques
+  include/<módulo>/       Cabeceras públicas
+user/apps/                Terminal y prueba de escritura en espacio de usuario
 ```
 
 `out/` son artefactos intermedios. El entregable es `dist/cordos.iso`.

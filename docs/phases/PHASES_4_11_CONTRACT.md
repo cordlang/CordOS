@@ -42,7 +42,7 @@ void scheduler_on_tick(void); /* desde IRQ0 */
 struct task *task_current(void);
 ```
 
-Context switch asm: `src/arch/x86_64/switch.s` — `void switch_context(u64 **old_sp, u64 *new_sp);`
+Context switch asm: `src/adapters/arch/x86_64/switch/switch.s` — `void switch_context(u64 **old_sp, u64 *new_sp);`
 
 ### Syscalls (Fase 5) — `int 0x80`, rax=num, args rdi/rsi/rdx
 
@@ -55,7 +55,7 @@ Context switch asm: `src/arch/x86_64/switch.s` — `void switch_context(u64 **ol
 | 4 | getpid() |
 | 5 | mmap(hint, len, prot) stub OK |
 
-Handlers en `src/syscall.c`. Vector IDT 0x80 DPL=3 cuando exista user. Hasta entonces DPL=0 y shell kernel puede llamar `syscall_dispatch` directo.
+Handlers en `src/kernel/process/syscall/syscall.c`. Vector IDT 0x80 DPL=3 cuando exista user. Hasta entonces DPL=0 y shell kernel puede llamar `syscall_dispatch` directo.
 
 Documentar en `docs/abi.md`.
 
@@ -98,7 +98,7 @@ Requiere **NASM**.
 
 ## Reglas anti-conflicto
 
-1. Archivos nuevos preferidos: `src/task.c`, `src/sched.c`, `src/syscall.c`, `src/fs/*`, `src/drivers/serial.c`, etc.
+1. Archivos nuevos preferidos: `src/kernel/process/task/task.c`, `src/kernel/process/sched/sched.c`, `src/kernel/process/syscall/syscall.c`, `src/kernel/filesystem/*`, `src/adapters/hardware/serial/serial.c`, etc.
 2. Extender `kernel64.c` lo mínimo: preferir `void phaseN_init(void)` llamadas al final.
 3. **Makefile:** cada agente documenta objs en su nota; solo INT/orquestador o F6 si es crítico puede editar Makefile — preferir append en `agent-notes/MAKE_OBJS.md` lista de objetos.
 4. Globales temporales OK (`name_os` pattern): `scheduler_ticks_os`, etc.

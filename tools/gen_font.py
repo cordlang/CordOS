@@ -90,5 +90,5 @@ for c in range(32, 127):
 lines.append('};')
 lines.append('')
 
-open('/mnt/d/os/src/ui/font.c', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+open('font8x8_basic.c', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 print('wrote', len(glyphs), 'glyphs')

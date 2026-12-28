@@ -85,7 +85,7 @@ Prohibido: parallax de wallpaper, partículas, glow animado de marca, bounce el�
 - Nada de `wait_ms` dentro de un fade de producto (bloquea input y parece “lag”).
 - El loop de sesión: input → tick → present → halt. Un solo sitio.
 
-Archivos: `src/ui/widgets/widget.c`, `src/ui/gfx/animation.c`, `src/ui/gfx/compositor.c`.
+Archivos: `src/presentation/views/widget/widget.c`, `src/presentation/graphics/animation/animation.c`, `src/presentation/graphics/compositor/compositor.c`.
 
 ---
 

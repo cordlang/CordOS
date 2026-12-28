@@ -83,7 +83,7 @@ Canonical open work: [`ROADMAP.md`](ROADMAP.md). Do not read this table as
 - `spawn`/`exec` exist (8/9). One live ring-3 image at `0x40000000`; no per-process CR3. Dock Terminal is still ring 0.
 - `mmap` leaf `prot` is honored (RO vs W; W+X is `-1`). NX (EFER.NXE) and ELF `PT_LOAD` flags are still open (Fase 17).
 - Login password hashing is not part of this ABI. It is FNV-1a + pepper
-  (`src/fs/userdb.c`), not a KDF — before “usuarios reales”.
+  (`src/kernel/filesystem/userdb/userdb.c`), not a KDF — before “usuarios reales”.
 
 ## Kernel C API
 
@@ -106,7 +106,7 @@ kernel.
 make ARCH=x86_64 userland     # → out/user_hello.elf (host-side freestanding blob)
 ```
 
-Sources: `user/libnos/syscall.S`, `user/libnos/syscall.h`, `user/test_write.c`.
+Sources: `user/libnos/syscall.S`, `user/libnos/syscall.h`, `user/apps/test_write/test_write.c`.
 
 ## Init order
 

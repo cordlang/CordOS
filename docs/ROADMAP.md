@@ -210,7 +210,7 @@ desktop tras la clave. **Cumplido en código.**
 
 ### Fase 21 — USB de usuario (pendrive y HID)
 **Prioridad:** P6  
-**Estado:** MSC/BBB + FAT16/32 en código (`src/drivers/usb/msc.c`). HID USB no.  
+**Estado:** MSC/BBB + FAT16/32 en código (`src/adapters/hardware/usb/msc/msc.c`). HID USB no.
 **Dependencias:** EHCI (ya enumera). Isócrono no es de esta fase.
 
 **Hecho cuando:** un USB mass-storage FAT aparece en Archivos. Detectar en serial
@@ -307,22 +307,14 @@ siendo PS/2** hasta que HID USB tenga el mismo criterio que la Fase 14.
 
 ```text
 src/
-  boot/            Multiboot, boot64.s
-  arch/x86_64/     GDT, IDT, ISR, PIC, PIT, switch, syscall_entry
-  arch/i386/       demo congelada
-  kernel/          kmain64, config, string, panic, kselftest
-  mm/              PMM, VMM, heap, page_fault
-  proc/            task, sched, syscall, smp, ipc, user smoke
-  drivers/         fb, teclado, ratón, PCI, AHCI, ATA, serial, net, USB/EHCI
-                   audio.c, usb/msc.c, usb/camera.c
-  fs/              vfs, nosfs, initrd, persist, userdb
-  ui/              gfx, login, desktop, session, widgets
-  shell/           emergencia + i18n
-  include/<mod>/   headers públicos
-user/
-  libnos/          stubs syscall usuario
-  test_write.c     / user_hello
-docs/              este archivo, USER, DEV, ABI, UI, visual
+  kernel/                 Entrada, núcleo, memoria, procesos, archivos y red
+  adapters/               Arranque, CPU, hardware, almacenamiento y red
+  presentation/views/     Escritorio, login, sesión, onboarding y widgets
+  presentation/graphics/  Dibujo, fuentes, superficies y composición
+  presentation/shell/     Consola de emergencia e idiomas
+  include/ports/          Contratos de red y dispositivos de bloques
+  include/<módulo>/       Cabeceras públicas
+user/apps/                Terminal y prueba de escritura en espacio de usuario
 ```
 
 ISO: `dist/cordos.iso`. Intermedios: `out/`.

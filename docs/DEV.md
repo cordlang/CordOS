@@ -4,7 +4,7 @@ Mapa del árbol, convenciones y cómo añadir syscalls o drivers. Arquitectura o
 
 **Qué sigue no se decide aquí.** Fuente de verdad: [`ROADMAP.md`](ROADMAP.md).
 ABI implementada: [`abi.md`](abi.md). Este mapa de rutas está atrasado respecto
-al árbol (`src/kernel/`, `src/proc/`, …).
+al árbol (`src/kernel/`, `src/kernel/process/`, …).
 
 Notas honestas (agosto 2026), sin inventar ABI:
 
@@ -20,41 +20,39 @@ Notas honestas (agosto 2026), sin inventar ABI:
 
 ```text
 src/
-  boot64.s / boot.s     # entrada Multiboot2 (64) / Multiboot1 (32)
-  kernel64.c / kernel.c # kmain
-  arch/x86_64/          # GDT, IDT, ISR 64-bit; switch.s / syscall_entry.s (F4/F5)
-  config.c, string.c, io.c, panic.c
-  utf8.c                # decode/encode UTF-8 y mapeo CP437
-  vga64.c / vga.c       # consola texto 80×25
-  multiboot2.c          # tags Multiboot2
-  pic.c, pit.c, time.c, keyboard.c
-  pmm64.c, vmm64.c, heap.c, page_fault.c
-  sched.c, syscall.c, shell.c, spinlock.c, smp.c, ipc.c   # F4–F10 (wire-up INT)
-  drivers/
-    fb.c / fb.h         # stub framebuffer Multiboot2 (F11)
-    serial.c, pci.c, virtio_net.c
-  include/              # -Isrc/include (fb.h wrapper → drivers/fb.h)
-docs/
-  USER.md, DEV.md, abi.md, smp.md
-agent-notes/
-  PHASE*_*.md, MAKE_OBJS.md
-boot/
-  mbr.s                 # F8 Stage1 (en curso)
+  kernel/                 Entrada, núcleo, memoria, procesos, archivos y red
+  adapters/               Arranque, CPU, hardware, almacenamiento y red
+  presentation/views/     Escritorio, login, sesión, onboarding y widgets
+  presentation/graphics/  Dibujo, fuentes, superficies y composición
+  presentation/shell/     Consola de emergencia e idiomas
+  include/ports/          Contratos de red y dispositivos de bloques
+  include/<módulo>/       Cabeceras públicas
+user/apps/                Terminal y prueba de escritura en espacio de usuario
 ```
+
+Cada carpeta agrupa una responsabilidad. Los archivos que comparten estado privado
+se mantienen juntos, como los del escritorio. El núcleo consume los contratos
+`ports/nic.h` y `ports/blk.h`. El enlazador incorpora sus implementaciones desde
+`adapters/network/nic` y `adapters/storage/blk`. Para añadir otro dispositivo,
+extiende el adaptador correspondiente y conserva la interfaz del puerto.
+
+La migración es gradual. La entrada del kernel aún inicializa la interfaz y
+algunos servicios consultan directamente PCI o la consola serie. Para comprobar
+los cambios ejecuta `make -B out/cordos.bin check-host` desde la raíz.
 
 Lista de `.o` pendientes de enlace: [`agent-notes/MAKE_OBJS.md`](../agent-notes/MAKE_OBJS.md).
 
 ## Convenciones
 
 - Freestanding C11, sin libc host. Tipos en `types.h` (`u8`…`u64`, `bool`).
-- Headers públicos en `src/include/`. Drivers nuevos preferidos bajo `src/drivers/`.
+- Headers públicos en `src/include/`. Drivers nuevos preferidos bajo `src/adapters/hardware/`.
 - Extender `kernel64.c` lo mínimo: preferir `foo_init(...)` y una sola llamada al final (orquestador / INT).
 - **Makefile:** no editar a ciegas en paralelo; documentar objetos nuevos en `agent-notes/MAKE_OBJS.md` para que INT los enlace.
 - Compilar mentalmente: `-m64 -ffreestanding -Isrc/include`.
 
 ## Añadir un driver
 
-1. Crear `src/drivers/mi_drv.c` y `src/include/mi_drv.h` (o `src/drivers/mi_drv.h` si documentas el include path).
+1. Crear `src/adapters/hardware/mi_drv/mi_drv.c` y `src/include/drivers/mi_drv.h`.
 2. API típica: `void mi_drv_init(...);` + operaciones mínimas.
 3. Añadir `build/mi_drv.o` a `MAKE_OBJS.md` (y regla de compilación si no cae en un patrón genérico).
 4. Llamar `mi_drv_init` desde `kmain64` (o un `phaseN_init`) **solo** cuando INT integre.
@@ -66,7 +64,7 @@ Ejemplo actual: framebuffer — `fb_init(mb2_addr)` busca el tag Multiboot2 tipo
 
 Cuando exista la tabla (Fase 5 / contrato):
 
-1. Reservar número en la tabla documentada (`docs/abi.md`) y en `src/syscall.c`.
+1. Reservar número en la tabla documentada (`docs/abi.md`) y en `src/kernel/process/syscall/syscall.c`.
 2. Convención: `int 0x80`, `rax` = número, args en `rdi` / `rsi` / `rdx`.
 3. Validar punteros de usuario cuando haya ring 3; hasta entonces el shell kernel puede llamar `syscall_dispatch` directo.
 4. Stub user (si aplica): wrappers en `user/libnos/` o equivalente.
