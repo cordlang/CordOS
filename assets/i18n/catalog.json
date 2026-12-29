@@ -145,6 +145,9 @@
     "settings_test",
     "power_sleep",
     "lock_title",
-    "lock_hint"
+    "lock_hint",
+    "act_tick",
+    "act_managed",
+    "act_heap_free"
   ]
 }

@@ -599,142 +599,42 @@ static void cat(char *dst, u32 max, const char *src)
     dst[n] = '\0';
 }
 
-static void draw_segments(u32 x, u32 y, u32 w, u32 h, u32 pct, struct rgb fill)
-{
-    u32 filled;
-
-    if (w < 12u || h < 4u) {
-        return;
-    }
-    if (pct > 100u) {
-        pct = 100u;
-    }
-    draw_round_fill(x, y, w, h, h / 2u, THEME_GRID, 255u);
-    if (pct == 0u) {
-        return;
-    }
-    filled = (pct * w) / 100u;
-    if (filled < h) {
-        filled = h;
-    }
-    if (filled > w) {
-        filled = w;
-    }
-    draw_round_fill(x, y, filled, h, h / 2u, fill, 255u);
-}
-
-static void draw_spark(u32 x, u32 y, u32 w, u32 h, const u8 *hist, struct rgb col)
-{
-    u32 i;
-    u32 cw;
-
-    if (w < SYSMON_HIST || h < 8u || hist == NULL) {
-        return;
-    }
-    draw_round_fill(x, y, w, h, 5u, THEME_BG2, 255u);
-    cw = w / SYSMON_HIST;
-    if (cw < 1u) {
-        cw = 1u;
-    }
-    for (i = 0; i < SYSMON_HIST; i++) {
-        u32 bh = ((u32)hist[i] * (h - 4u)) / 100u;
-        u32 bx = x + i * cw;
-        u32 by;
-
-        if (bh == 0u) {
-            continue;
-        }
-        by = y + h - 2u - bh;
-        fb_blend_rect(bx, by, cw > 1u ? cw - 1u : cw, bh,
-                      col.r, col.g, col.b, 120u);
-        fb_fill_rect(bx, by, cw > 1u ? cw - 1u : cw, 1u, col.r, col.g, col.b);
-    }
-}
-
+/* Each sample owns a fixed horizontal position. Interpolate between
+ * samples, leaving room for the labels outside the plotting area. */
 static void draw_area(u32 x, u32 y, u32 w, u32 h, const u8 *hist, struct rgb col)
 {
-    u32 i;
-    u32 cw;
-    u32 inset = 14u;
-    u32 base;
-
-    if (w < 48u || h < 48u || hist == NULL) {
-        return;
+    if (w < 100 || h < 48) return;
+    const char *ticks[] = {"100%", "75%", "50%", "25%", "0%"};
+    u32 span = w - 62, height = h - 24;
+    for (u32 i = 0; i < 5; ++i) {
+        u32 row = y + 10 + height*i/4;
+        draw_fit(x, row-10, 50, 20, ticks[i], THEME_FG_DIM, false);
+        fb_blend_rect(x+55, row, span, 1, THEME_BORDER.r, THEME_BORDER.g, THEME_BORDER.b, 135);
     }
-    draw_round_fill(x, y, w, h, 12u, THEME_BG2, 255u);
-    fb_blend_rect(x + 1u, y + 1u, w > 2u ? w - 2u : w, 1u,
-                  col.r, col.g, col.b, 170u);
-    for (i = 1u; i < 4u; i++) {
-        u32 gy = y + (h * i) / 4u;
-
-        fb_blend_rect(x + inset, gy, w > inset * 2u ? w - inset * 2u : w, 1u,
-                      THEME_BORDER.r,
-                      THEME_BORDER.g, THEME_BORDER.b, 70u);
+    u32 base = y + 10 + height;
+    u32 last = base;
+    for (u32 i = 0; i < span; ++i) {
+        u32 pos = i*(SYSMON_HIST-1), idx = pos/(span-1), t = pos%(span-1);
+        u32 next = idx+1 < SYSMON_HIST ? idx+1 : idx;
+        u32 value = hist[idx]*(span-1-t) + hist[next]*t;
+        u32 top = base - value*height/(100*(span-1));
+        u32 px = x+55+i;
+        if (!i) last = top;
+        u32 lo = top < last ? top : last;
+        u32 hi = top > last ? top : last;
+        if (hi < base) fb_blend_rect(px, hi, 1, base-hi, col.r,col.g,col.b,32);
+        fb_fill_rect(px, lo-1, 1, hi-lo+3, col.r,col.g,col.b);
+        last = top;
     }
-    cw = (w > inset * 2u) ? (w - inset * 2u) / SYSMON_HIST : 1u;
-    if (cw < 1u) {
-        cw = 1u;
-    }
-    base = y + h - 8u;
-    for (i = 0; i < SYSMON_HIST; i++) {
-        u32 bh = ((u32)hist[i] * (h - 16u)) / 100u;
-        u32 bx = x + inset + i * cw;
-        u32 bw = cw > 1u ? cw - 1u : cw;
-        u32 by;
-
-        if (bx + bw > x + w - inset) {
-            if (x + w <= bx + inset) {
-                break;
-            }
-            bw = x + w - inset - bx;
-        }
-        if (bh == 0u) {
-            continue;
-        }
-        by = base - bh;
-        fb_blend_rect(bx, by, bw, bh, col.r, col.g, col.b, 105u);
-        fb_fill_rect(bx, by, bw, 2u, col.r, col.g, col.b);
-    }
-    {
-        u32 bh = ((u32)hist[SYSMON_HIST - 1u] * (h - 16u)) / 100u;
-        u32 px = x + inset + (SYSMON_HIST - 1u) * cw;
-        u32 py = base - bh;
-
-        if (px + 2u < x + w) {
-            fb_fill_rect(px, y + 8u, 2u, base - y - 8u, col.r, col.g, col.b);
-            draw_round_fill(px > 2u ? px - 2u : 0u, py > 2u ? py - 2u : 0u,
-                                 6u, 6u, 3u, col, 255u);
-        }
-    }
-}
-
-static void draw_pill(u32 x, u32 y, u32 w, u32 h, const char *text, struct rgb dot)
-{
-    u32 ty;
-
-    if (w < 20u || h < 16u) {
-        return;
-    }
-    draw_round_fill(x, y, w, h, h / 2u, THEME_BG2, 255u);
-    fb_blend_rect(x + 1u, y + 1u, w > 2u ? w - 2u : w, 1u,
-                  dot.r, dot.g, dot.b, 130u);
-    draw_round_fill(x + 8u, y + (h / 2u) - 3u, 6u, 6u, 3u, dot, 255u);
-    ty = y + (h > FONT_HEIGHT ? (h - FONT_HEIGHT) / 2u : 0u);
-    draw_text_clip(x + 22u, ty, x + w - 8u, text, THEME_FG, 1);
+    draw_round_fill(x+span+49, last-5, 10, 10, 5, col, 255);
 }
 
 static void draw_kv(u32 x, u32 y, u32 w, u32 h, const char *k, const char *v,
                     struct rgb col)
 {
-    if (w < 24u || h < FONT_LINE) {
-        return;
-    }
-    draw_round_fill(x, y, w, h, 10u, THEME_BG2, 255u);
-    fb_fill_rect(x + 10u, y + 8u, 3u, h > 16u ? h - 16u : h, col.r, col.g, col.b);
-    if (w > 28u) {
-        draw_fit(x + 20u, y + 4u, w - 28u, 24u, k, THEME_FG_DIM, false);
-        draw_fit(x + 20u, y + h - 30u, w - 28u, 26u, v, THEME_FG, false);
-    }
+    if (w < 36 || h < 54) return;
+    draw_fit(x+12, y+6, w-24, 19, k, THEME_FG_DIM, false);
+    draw_fit(x+12, y+29, w-24, 25, v, col, false);
 }
 
 static const char *task_state_txt(enum task_state st)
@@ -754,8 +654,8 @@ static void draw_task_rows(u32 x, u32 y, u32 w, u32 max_rows, struct rgb col)
     u32 shown = 0;
     u32 row_h = FONT_LINE + 2u;
 
-    draw_text(x, y, i18n(MSG_ACT_KTASKS), THEME_FG_DIM, 1);
-    fb_blend_rect(x, y + FONT_LINE - 3u, w, 1u, col.r, col.g, col.b, 120u);
+    draw_text_h(x, y, i18n(MSG_ACT_KTASKS), THEME_FG_DIM, 21);
+    fb_blend_rect(x, y + FONT_LINE - 3u, w, 1u, THEME_BORDER.r, THEME_BORDER.g, THEME_BORDER.b, 130);
     y += FONT_LINE + 4u;
     for (i = 0; i < TASK_MAX_OS && shown < max_rows; i++) {
         const char *name;
@@ -769,11 +669,9 @@ static void draw_task_rows(u32 x, u32 y, u32 w, u32 max_rows, struct rgb col)
             name = "?";
         }
         ny = y + shown * row_h;
-        draw_round_fill(x, ny, w, FONT_LINE - 2u, 8u, THEME_BG2, 255u);
-        draw_round_fill(x + 10u, ny + 9u, 6u, 6u, 3u, col, 255u);
-        draw_text_clip(x + 24u, ny + 2u, x + w / 2u, name, THEME_FG, 1);
-        draw_text_clip(x + w / 2u, ny + 2u, x + w - 10u,
-                       task_state_txt(task_table_os[i].state), THEME_FG_DIM, 1);
+        draw_round_fill(x+4, ny+14, 7, 7, 3, col, 255);
+        draw_fit(x+24, ny+5, w/2-26, 23, name, THEME_FG, false);
+        draw_fit(x+w/2, ny+5, w/2-12, 22, task_state_txt(task_table_os[i].state), THEME_FG_DIM, false);
         shown++;
     }
 }
@@ -799,6 +697,36 @@ static struct rgb act_color(u32 i)
     return color;
 }
 
+/* Small line icons at a common optical size, independent of the wallpaper. */
+static void metric_icon(u32 x,u32 y,u32 kind,struct rgb c)
+{
+    if (kind == 5) { draw_icon(x,y,26,UI_ICON_SETTINGS,c); return; }
+    if (kind == 3) {
+        for (u32 i=0;i<4;i++) draw_round_fill(x+6*i,y+17-5*i,4,7+5*i,2,c,255);
+        return;
+    }
+    if (!kind) {
+        for (u32 i=5;i<23;i+=7) {
+            draw_round_fill(x+i,y,2,26,1,c,255);
+            draw_round_fill(x,y+i,26,2,1,c,255);
+        }
+        draw_round_fill(x+3,y+3,20,20,4,c,255);
+        draw_round_fill(x+7,y+7,12,12,2,THEME_BG1,255);
+        return;
+    }
+    draw_round_fill(x,y+3,26,17,4,c,255);
+    draw_round_fill(x+2,y+5,22,13,2,THEME_BG1,255);
+    if (kind == 1) {
+        for (u32 i=4;i<23;i+=5) draw_round_fill(x+i,y+7,3,9,1,c,255);
+    } else if (kind == 2) {
+        draw_round_fill(x+12,y+20,2,4,1,c,255);
+        draw_round_fill(x+6,y+23,14,2,1,c,255);
+    } else {
+        draw_round_fill(x+4,y+11,17,2,1,c,255);
+        draw_round_fill(x+17,y+14,3,3,1,c,255);
+    }
+}
+
 static void draw_monitor(struct window *win)
 {
     const struct sysmon_snap *s;
@@ -817,19 +745,17 @@ static void draw_monitor(struct window *win)
     char gpu_sub[36];
     char disk_sub[28];
     char sys_sub[36];
-    char core_txt[28];
+    char core_txt[28], task_count[12];
     char hz_txt[20];
     char heap_txt[24];
     char free_txt[24];
     char ram_pct_txt[8];
     char bat_txt[16];
     char nbuf[12];
-    u8 fb_hist[SYSMON_HIST];
     const char *title[ACT_N];
     const char *hero[ACT_N];
     const char *sub[ACT_N];
     const u8 *hist[ACT_N];
-    u32 pct[ACT_N];
 
     s = sysmon_get();
     act_layout(win, &lx, &ly, &lw, &rh, &rgap, &dx, &dy, &dw, &dh);
@@ -863,11 +789,11 @@ static void draw_monitor(struct window *win)
     cat(sys_sub, sizeof(sys_sub), nbuf);
     cat(sys_sub, sizeof(sys_sub), " PCI");
 
+    u32_to_dec(s->tasks, task_count, sizeof(task_count));
     core_txt[0] = '\0';
     u32_to_dec(s->cpus, nbuf, sizeof(nbuf));
     cat(core_txt, sizeof(core_txt), nbuf);
-    cat(core_txt, sizeof(core_txt), " ");
-    cat(core_txt, sizeof(core_txt), i18n(MSG_ACT_CORE));
+
 
     hz_txt[0] = '\0';
     u32_to_dec(s->ticks_hz, nbuf, sizeof(nbuf));
@@ -898,27 +824,20 @@ static void draw_monitor(struct window *win)
         cat(bat_txt, sizeof(bat_txt), "%");
     }
 
-    for (i = 0; i < SYSMON_HIST; i++) {
-        fb_hist[i] = fb_available() ? 88u : 8u;
-    }
-
     title[0] = i18n(MSG_ACT_CPU);
     hero[0] = s->cpu_txt;
     sub[0] = i18n(s->preempt ? MSG_ACT_PREEMPT_ON : MSG_ACT_PREEMPT_OFF);
     hist[0] = s->cpu_hist;
-    pct[0] = s->cpu_pct;
 
     title[1] = i18n(MSG_ACT_RAM);
     hero[1] = s->ram_txt;
-    sub[1] = i18n(MSG_ACT_HEAP);
+    sub[1] = i18n(MSG_ACT_MANAGED);
     hist[1] = s->ram_hist;
-    pct[1] = s->ram_pct;
 
     title[2] = i18n(MSG_ACT_GPU);
     hero[2] = s->fb_txt;
     sub[2] = gpu_sub;
-    hist[2] = fb_hist;
-    pct[2] = fb_available() ? 100u : 0u;
+    hist[2] = NULL;
 
     title[3] = i18n(MSG_ACT_NET);
     if (!s->net_nic) {
@@ -931,144 +850,68 @@ static void draw_monitor(struct window *win)
         hero[3] = s->nic_txt[0] != '\0' ? s->nic_txt : i18n(MSG_ACT_DOWN);
         sub[3] = s->net_link ? i18n(MSG_ACT_LINK) : i18n(MSG_ACT_DOWN);
     }
-    hist[3] = s->net_hist;
-    pct[3] = s->net_link ? 100u : (s->net_nic ? 12u : 0u);
+    hist[3] = NULL;
 
     title[4] = i18n(MSG_ACT_DISK);
     hero[4] = s->persist ? i18n(MSG_ACT_PERSIST) : i18n(MSG_ACT_INITRD);
     sub[4] = disk_sub;
-    hist[4] = s->disk_hist;
-    pct[4] = s->persist ? 100u : 20u;
+    hist[4] = NULL;
 
     title[5] = i18n(MSG_ACT_SYS);
     hero[5] = s->up_txt;
     sub[5] = sys_sub;
-    hist[5] = s->cpu_hist;
-    pct[5] = s->cpu_pct;
+    hist[5] = NULL;
 
+    draw_round_fill(lx, ly, lw, dh, 15, THEME_BG1, 255);
     for (i = 0; i < ACT_N; i++) {
-        u32 rx = lx;
-        u32 ry = ly + i * (rh + rgap);
-        u32 spark_w = lw >= 240u ? 66u : 0u;
-        u32 spark_x;
-        u32 tx;
-        u32 ty;
-        bool on = (sel == i) || (s_hover == HIT_ACT + i);
+        u32 ry = ly + i*(rh+rgap);
         struct rgb col = act_color(i);
-
-        if (lw > spark_w + 36u) {
-            spark_x = rx + lw - 10u - spark_w;
+        if (sel == i || s_hover == HIT_ACT+i)
+            draw_round_fill(lx+6,ry+5,lw-12,rh-8,11,sel == i ? THEME_HOVER : THEME_FIELD,255);
+        u32 sy = ry+rh/2;
+        metric_icon(lx+17,sy-13,i,col);
+        if (rh >= 54) {
+            draw_fit(lx+57, sy-24, lw-68, 23, title[i], THEME_FG, false);
+            draw_fit(lx+57, sy+3, lw-68, 20, hero[i], sel == i ? col : dim, false);
         } else {
-            spark_w = 0u;
-            spark_x = rx + lw;
-        }
-        draw_round_fill(rx, ry, lw, rh, 12u,
-                             sel == i ? THEME_BG2 : (on ? THEME_TITLE : THEME_FIELD),
-                             255u);
-        if (sel == i) {
-            fb_fill_rect(rx, ry + 10u, 4u, rh > 20u ? rh - 20u : rh / 2u,
-                         col.r, col.g, col.b);
-            fb_blend_rect(rx + 8u, ry + 1u, lw > 16u ? lw - 16u : lw, 1u,
-                          col.r, col.g, col.b, 180u);
-        } else if (on) {
-            fb_blend_rect(rx + 10u, ry + 1u, lw > 20u ? lw - 20u : lw, 1u,
-                          col.r, col.g, col.b, 90u);
-        }
-        draw_round_fill(rx + 14u, ry + rh / 2u - 4u, 8u, 8u, 4u, col, 255u);
-        tx = rx + 30u;
-        ty = ry + (rh > 56u ? 10u : 4u);
-        if (rh < 62u || !spark_w) {
-            draw_fit(tx, ry, lw - 40u, rh, title[i], sel == i ? col : THEME_FG, false);
-        } else {
-            draw_text_clip(tx, ty, spark_x - 8u, title[i], dim, 1);
-            draw_text_clip(tx, ty + FONT_LINE - 10u, spark_x - 8u, hero[i],
-                           sel == i ? col : THEME_FG, 1);
-        }
-        if (spark_w >= SYSMON_HIST && rh > 28u) {
-            u32 sh = rh > 40u ? rh - 24u : 16u;
-
-            draw_spark(spark_x, ry + (rh - sh) / 2u, spark_w, sh, hist[i], col);
+            draw_fit(lx+54, sy-10, lw-60, 21, title[i], THEME_FG, false);
         }
     }
 
     {
         struct rgb col = act_color(sel);
-        u32 px = dx + 18u;
-        u32 py = dy + 14u;
-        u32 ts = dw > 460u ? 2u : 1u;
-        u32 hero_w = draw_text_width(hero[sel], ts);
-        u32 hero_x = px + 38u;
-        u32 hero_y = py + FONT_LINE - 4u;
-        u32 hero_h = ts == 2u ? FONT_TITLE_H : FONT_HEIGHT;
-        u32 sub_y = hero_y + hero_h + 2u;
-        u32 meter_y = sub_y + FONT_LINE - 6u;
-        u32 chart_y;
-        u32 chart_h;
-        u32 stat_y;
-        u32 stat_h = 62u;
-        u32 stat_w;
-        u32 stat_gap = 8u;
-        u32 task_y;
-        u32 live_w;
-        u32 span_w;
-        u32 chip_x;
+        u32 px = dx+16, py = dy+6, width = dw-32;
+        u32 live_w = draw_text_width_h(i18n(MSG_ACT_LIVE),20)+41;
+        u32 chip = px+width-live_w;
+        draw_fit(px,py,width-live_w-4,25,title[sel],THEME_FG,false);
+        draw_round_fill(chip,py,live_w,28,14,THEME_BG1,255);
+        draw_round_fill(chip+11,py+11,7,7,3,col,255);
+        draw_text_h(chip+24,py+4,i18n(MSG_ACT_LIVE),dim,20);
+        draw_text_clip(px,py+34,px+width,hero[sel],THEME_FG,2);
+        draw_fit(px,py+87,width,20,sub[sel],dim,false);
 
-        draw_round_fill(dx, dy, dw, dh, 16u, THEME_BG0, 255u);
-        fb_blend_rect(dx + 14u, dy + 1u, dw > 28u ? dw - 28u : dw, 2u,
-                      col.r, col.g, col.b, 190u);
-        draw_round_fill(px, py, 28u, 28u, 9u, col, 255u);
-        draw_icon(px + 5u, py + 5u, 18u, UI_ICON_ACTIVITY, THEME_BG0);
-
-        live_w = draw_text_width(i18n(MSG_ACT_LIVE), 1) + 42u;
-        span_w = draw_text_width(i18n(MSG_ACT_SPAN), 1) + 42u;
-        chip_x = dx + dw > live_w + 16u ? dx + dw - live_w - 16u : px;
-        draw_pill(chip_x, py, live_w, 28u, i18n(MSG_ACT_LIVE), col);
-        if (chip_x > hero_x + draw_text_width(title[sel], 1) + span_w + 20u) {
-            draw_pill(chip_x - span_w - 8u, py, span_w, 28u,
-                      i18n(MSG_ACT_SPAN), THEME_FG_DIM);
+        u32 chart_y = py+125, chart_h = dh > 510 ? 174 : dh/4;
+        if (hist[sel]) {
+            draw_area(px, chart_y, width, chart_h, hist[sel], col);
+            draw_text_h(px+55,chart_y+chart_h,i18n(MSG_ACT_SPAN),dim,18);
+            draw_fit(px+width-88,chart_y+chart_h,86,18,"0 s",dim,true);
+        } else {
+            chart_h = 0;
         }
-
-        draw_text_clip(hero_x, py, chip_x > hero_x + 8u ? chip_x - 8u : dx + dw - 16u,
-                       title[sel], THEME_FG_DIM, 1);
-        if (hero_w > 0u) {
-            draw_text_clip(hero_x, hero_y, dx + dw - 16u, hero[sel], col, ts);
-        }
-        draw_text_clip(hero_x, sub_y, dx + dw - 16u, sub[sel], dim, 1);
-        draw_segments(px, meter_y, dw > 36u ? dw - 36u : dw, 10u, pct[sel], col);
-
-        chart_y = meter_y + 20u;
-        chart_h = dh > 520u ? 190u : dh / 3u;
-        if (chart_h > 190u) {
-            chart_h = 190u;
-        }
-        if (chart_h < 88u) {
-            chart_h = 88u;
-        }
-        if (chart_y + chart_h + stat_h + 24u > dy + dh) {
-            u32 room = dy + dh > chart_y + stat_h + 24u
-                           ? dy + dh - chart_y - stat_h - 24u : 48u;
-
-            if (room < chart_h) {
-                chart_h = room;
-            }
-        }
-        draw_area(px, chart_y, dw > 36u ? dw - 36u : dw, chart_h, hist[sel], col);
-        if (chart_h >= FONT_LINE + 12u) {
-            draw_text(px + 12u, chart_y + chart_h - FONT_LINE + 4u,
-                      i18n(MSG_ACT_SPAN), dim, 1);
-        }
-
-        stat_y = chart_y + chart_h + 12u;
-        stat_w = dw > 52u ? (dw - 36u - stat_gap * 2u) / 3u : 80u;
-        if (stat_y + stat_h < dy + dh && stat_w > 24u) {
+        u32 stat_y = chart_y+chart_h+30, stat_h = 64, stat_gap = 0;
+        u32 stat_w = width/3, task_y;
+        if (stat_y+stat_h < dy+dh && stat_w > 36) {
+            draw_round_fill(px,stat_y,width,stat_h,12,THEME_BG1,255);
+            for (u32 j=1; j<3; ++j)
+                draw_round_fill(px+j*stat_w,stat_y+12,1,40,0,THEME_BORDER,160);
             if (sel == 0u) {
-                draw_kv(px, stat_y, stat_w, stat_h, i18n(MSG_ACT_UTIL), s->cpu_txt, col);
+                draw_kv(px, stat_y, stat_w, stat_h, i18n(MSG_ACT_TICK), hz_txt, col);
                 draw_kv(px + stat_w + stat_gap, stat_y, stat_w, stat_h,
                         i18n(MSG_ACT_CORE), core_txt, col);
                 draw_kv(px + (stat_w + stat_gap) * 2u, stat_y, stat_w, stat_h,
-                        i18n(MSG_ACT_TASKS), sys_sub, col);
+                        i18n(MSG_ACT_TASKS), task_count, col);
             } else if (sel == 1u) {
-                draw_kv(px, stat_y, stat_w, stat_h, i18n(MSG_ACT_USED), s->ram_txt, col);
+                draw_kv(px, stat_y, stat_w, stat_h, i18n(MSG_ACT_HEAP_FREE), free_txt, col);
                 draw_kv(px + stat_w + stat_gap, stat_y, stat_w, stat_h,
                         i18n(MSG_ACT_HEAP), heap_txt, col);
                 draw_kv(px + (stat_w + stat_gap) * 2u, stat_y, stat_w, stat_h,
@@ -1097,7 +940,7 @@ static void draw_monitor(struct window *win)
             } else {
                 draw_kv(px, stat_y, stat_w, stat_h, i18n(MSG_ACT_SYS), s->up_txt, col);
                 draw_kv(px + stat_w + stat_gap, stat_y, stat_w, stat_h,
-                        i18n(MSG_ACT_TASKS), sys_sub, col);
+                        i18n(MSG_ACT_TASKS), task_count, col);
                 draw_kv(px + (stat_w + stat_gap) * 2u, stat_y, stat_w, stat_h,
                         i18n(s->ac ? MSG_ACT_AC : MSG_ACT_BAT), bat_txt, col);
             }
@@ -1106,7 +949,7 @@ static void draw_monitor(struct window *win)
         task_y = stat_y + stat_h + 14u;
         if (task_y + FONT_LINE * 3u < dy + dh &&
             (sel == 0u || sel == 5u)) {
-            u32 rows = (dy + dh - task_y) / (FONT_LINE + 2u);
+            u32 rows = (dy + dh - task_y - FONT_LINE - 4) / (FONT_LINE + 2u);
 
             if (rows > 4u) {
                 rows = 4u;

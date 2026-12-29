@@ -17,7 +17,7 @@ static void wallpaper_apply(u32 id)
     u8 *from = NULL;
 
     if (fb_compose_ready()) {
-        from = fb_layer_alloc();
+        from = fb_transition_layer();
         if (from != NULL) {
             fb_copy_front(from);
         }
@@ -827,6 +827,10 @@ void handle_key(u32 key)
         return;
     }
     w = &s_win[top];
+    if (w->kind == WIN_ACTIVITY && (key == KEY_UP || key == KEY_DOWN)) {
+        w->file_sel = (w->file_sel + (key == KEY_UP ? ACT_N-1 : 1)) % ACT_N;
+        return;
+    }
     if (w->kind == WIN_SETTINGS && (key == KEY_LEFT || key == KEY_RIGHT)) {
         wallpaper_apply(key == KEY_RIGHT ? DESK_WP_ABSTRACT : DESK_WP_DEFAULT);
         return;

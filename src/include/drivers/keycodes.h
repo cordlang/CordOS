@@ -13,6 +13,7 @@
 #define KEY_MONITOR 0x110012u
 #define KEY_THEME   0x110013u
 #define KEY_BENCH   0x110014u
+#define KEY_ROWS    0x110015u
 #define KEY_HOME  0x110020u
 #define KEY_END   0x110021u
 #define KEY_SPOTLIGHT 0x110030u

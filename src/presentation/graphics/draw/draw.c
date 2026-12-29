@@ -414,12 +414,20 @@ static void frost_use(u8 *map)
 
 void draw_bg_atmosphere(void)
 {
-    if (s_desk_wp == DESK_WP_ABSTRACT) {
-        frost_use(s_frost_login_alt);
-        fb_blit_rgb_cover(wallpaper_login_alt_rgb, WALLPAPER_W, WALLPAPER_H);
-    } else {
-        frost_use(s_frost_login);
-        fb_blit_rgb_cover(wallpaper_login_rgb, WALLPAPER_W, WALLPAPER_H);
+    static u8 *background;
+    static u32 cached = DESK_WP_COUNT;
+    bool alternate = s_desk_wp == DESK_WP_ABSTRACT;
+    frost_use(alternate ? s_frost_login_alt : s_frost_login);
+    if (background && cached == s_desk_wp) {
+        fb_layer_restore_rect(background, 0, 0, fb_width(), fb_height());
+        return;
+    }
+    fb_blit_rgb_cover(alternate ? wallpaper_login_alt_rgb : wallpaper_login_rgb,
+                      WALLPAPER_W, WALLPAPER_H);
+    if (!background && fb_compose_ready()) background = fb_layer_alloc();
+    if (background) {
+        fb_layer_capture(background);
+        cached = s_desk_wp;
     }
 }
 

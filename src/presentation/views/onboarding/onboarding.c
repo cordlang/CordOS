@@ -899,7 +899,7 @@ void onboarding_run(bool ask_lang)
     s_enter = 255;
     s_enter_anim_ms = OB_ENTER_MS;
     s_caret = true;
-    s_fade_from = fb_compose_ready() ? fb_layer_alloc() : NULL;
+    s_fade_from = fb_compose_ready() ? fb_transition_layer() : NULL;
     step = ask_lang ? OB_LANG : OB_WELCOME;
     prev = step;
 

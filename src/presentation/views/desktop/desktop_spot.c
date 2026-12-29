@@ -134,7 +134,7 @@ static void spot_arm_xfade(void)
         return;
     }
     if (s_spot_fade_from == NULL) {
-        s_spot_fade_from = fb_layer_alloc();
+        s_spot_fade_from = fb_transition_layer();
     }
     if (s_spot_fade_from != NULL) {
         fb_copy_front(s_spot_fade_from);

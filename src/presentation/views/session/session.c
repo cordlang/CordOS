@@ -113,7 +113,7 @@ void session_splash_begin(void)
 
         cursor_hide();
         if (fb_compose_ready()) {
-            old = fb_layer_alloc();
+            old = fb_transition_layer();
             if (old != NULL) {
                 fb_copy_front(old);
             }

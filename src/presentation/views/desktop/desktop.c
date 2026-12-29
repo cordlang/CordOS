@@ -82,12 +82,12 @@ void desktop_run(void)
     s_cursor_valid = false;
     cursor_hide();
     if (fb_compose_ready()) {
-        from = fb_layer_alloc();
+        from = fb_transition_layer();
         if (from != NULL) {
             fb_copy_front(from);
         }
     }
-    u32 frames_left = 0;
+    u32 frames_left = 0, rows_left = 0;
     files_reload();
     clock_refresh();
     mouse_set_bounds(fb_width(), fb_height());
@@ -181,12 +181,36 @@ void desktop_run(void)
             continue;
         }
 
+        i32 top = z_top();
+        struct window *files = top >= 0 ? &s_win[top] : NULL;
+        bool partial = files && files->kind == WIN_FILES && !files->closing &&
+                       files->open_t == 255 && !dirty && !frames_left && !s_spot &&
+                       !s_ctx && !s_menu && !ui_xfade_busy() && !notify_visible() &&
+                       !ui_comp_is_full() && fb_compose_ready() && s_drag < 0;
+        if (rows_left && (!partial || keyboard_has_char() || mouse_has_event())) {
+            serial_write("rows: cancelled\n");
+            rows_left = 0;
+        }
+        if (rows_left) {
+            if (!explorer_step(files, rows_left%2 ? KEY_UP : KEY_DOWN)) {
+                serial_write("rows: cancelled\n");
+                rows_left = 0;
+            } else if (!--rows_left) serial_write("rows: 60 presented\n");
+            continue;
+        }
         if (keyboard_has_char()) {
             u32 key = keyboard_get_codepoint();
+            if (partial && key == KEY_ROWS) {
+                rows_left = 60;
+                serial_write(ui_light ? "rows: light begin\n" : "rows: dark begin\n");
+                continue;
+            }
+            if (partial && (key == KEY_DOWN || key == KEY_UP) && explorer_step(files,key))
+                continue;
             if (key == KEY_BENCH && !frames_left && !ui_xfade_busy() && !s_spot) {
                 frames_left = 60;
                 serial_write(ui_light ? "bench: light begin\n" : "bench: dark begin\n");
-            } else if (key != KEY_BENCH) {
+            } else if (key != KEY_BENCH && key != KEY_ROWS) {
                 handle_key(key);
             }
             dirty = true;

@@ -10,6 +10,7 @@ extern char _kernel_start[];
 extern char _kernel_end[];
 
 volatile u32 total_frames_os = 0;
+u32 managed_frames_os;
 volatile u32 used_frames_os = 0;
 volatile u32 free_frames_os = 0;
 
@@ -201,6 +202,9 @@ void pmm_init(void *mb2_addr)
         entries += mmap->entry_size;
     }
 
+    /* Count unique usable pages before reserving the kernel and low memory.
+     * total_frames_os remains the address limit required by vmm64. */
+    managed_frames_os = free_frames_os;
     pmm_mark_region_used(0, 0x100000);
     pmm_mark_region_used(kernel_start, kernel_end - kernel_start);
 

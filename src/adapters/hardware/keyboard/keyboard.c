@@ -226,8 +226,8 @@ static void keyboard_irq(struct interrupt_frame *frame)
         }
     }
 
-    if (scancode >= 0x40 && scancode <= 0x43) {
-        static const u32 actions[] = {KEY_FILES, KEY_MONITOR, KEY_THEME, KEY_BENCH};
+    if (scancode >= 0x40 && scancode <= 0x44) {
+        static const u32 actions[] = {KEY_FILES, KEY_MONITOR, KEY_THEME, KEY_BENCH, KEY_ROWS};
         kbd_push(actions[scancode - 0x40]);
         return;
     }

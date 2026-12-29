@@ -6,6 +6,9 @@
 #define PAGE_SIZE 4096u
 
 extern volatile u32 total_frames_os;
+#ifdef __x86_64__
+extern u32 managed_frames_os;
+#endif
 extern volatile u32 used_frames_os;
 extern volatile u32 free_frames_os;
 

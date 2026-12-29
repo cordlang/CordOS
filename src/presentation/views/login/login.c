@@ -581,7 +581,7 @@ static bool gfx_login(void)
     s_login_hover = HIT_NONE;
     cursor_hide();
     if (fb_compose_ready()) {
-        from = fb_layer_alloc();
+        from = fb_transition_layer();
         if (from != NULL) {
             fb_copy_front(from);
         }

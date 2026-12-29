@@ -1421,6 +1421,15 @@ u8 *fb_layer_alloc(void)
     return (u8 *)phys;
 }
 
+/* Boot, login and the desktop have one active transition at a time.
+ * The framebuffer mode is fixed at boot. Never reuse this as a scene cache. */
+u8 *fb_transition_layer(void)
+{
+    static u8 *snapshot;
+    if (!snapshot && fb_compose_ready()) snapshot = fb_layer_alloc();
+    return snapshot;
+}
+
 void fb_layer_capture(u8 *layer)
 {
     if (layer == NULL || !fb_ready || fb_base == NULL) {

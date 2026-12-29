@@ -57,7 +57,7 @@
 #define MENU_INSET  ui_px(10u)
 #define CTX_HEADER ui_at_least(34u, 34u)
 #define CTX_SEP     ui_px(8u)
-#define FILE_ROW   FONT_LINE
+#define FILE_ROW   48u
 #define MAX_WIN    5
 #define MAX_FILES  16
 #define TERM_ROWS  11
@@ -173,6 +173,7 @@ struct spot_item {
 #define HIT_MAX 0x770u
 int spot_match(const char *hay, const char *needle);
 void explorer_draw(struct window *w);
+bool explorer_step(struct window *w, u32 key);
 u32 explorer_hit(struct window *w, u32 x, u32 y);
 void explorer_key(struct window *w, u32 key);
 void explorer_filter(struct window *w, u32 category);

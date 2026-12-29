@@ -203,16 +203,16 @@ bool sysmon_poll(void)
     last_ticks_os = ticks;
     last_ms_os = now;
 
+#ifdef __x86_64__
+    ram_pages = managed_frames_os;
+#else
     ram_pages = total_frames_os;
-    snap_os.ram_total_mib = (ram_pages * (PAGE_SIZE / 1024u)) / 1024u;
-    snap_os.ram_used_mib =
-        ((used_frames_os * (PAGE_SIZE / 1024u)) / 1024u);
-    snap_os.ram_pct = ram_pages == 0
-                          ? 0
-                          : (used_frames_os * 100u) / ram_pages;
-    if (snap_os.ram_pct > 100u) {
-        snap_os.ram_pct = 100u;
-    }
+#endif
+    u32 available = free_frames_os;
+    u32 occupied = available <= ram_pages ? ram_pages - available : 0;
+    snap_os.ram_total_mib = ram_pages / (1048576u / PAGE_SIZE);
+    snap_os.ram_used_mib = occupied / (1048576u / PAGE_SIZE);
+    snap_os.ram_pct = ram_pages ? occupied * 100u / ram_pages : 0;
 
     snap_os.heap_used_kib = heap_used_os / 1024u;
     snap_os.heap_free_kib = heap_free_os / 1024u;
@@ -263,22 +263,6 @@ bool sysmon_poll(void)
 
     hist_push(snap_os.cpu_hist, (u8)snap_os.cpu_pct);
     hist_push(snap_os.ram_hist, (u8)snap_os.ram_pct);
-    {
-        u8 net_lv = 0;
-        u8 disk_lv = snap_os.persist ? 40u : 12u;
-
-        if (snap_os.net_nic) {
-            net_lv = 10u;
-        }
-        if (snap_os.net_link) {
-            net_lv = 62u;
-        }
-        if (snap_os.wlan) {
-            net_lv = 78u;
-        }
-        hist_push(snap_os.net_hist, net_lv);
-        hist_push(snap_os.disk_hist, disk_lv);
-    }
     fill_text();
     return true;
 }
