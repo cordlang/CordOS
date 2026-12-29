@@ -609,7 +609,7 @@ static void draw_segments(u32 x, u32 y, u32 w, u32 h, u32 pct, struct rgb fill)
     if (pct > 100u) {
         pct = 100u;
     }
-    draw_round_fill_hard(x, y, w, h, h / 2u, THEME_GRID, 255u);
+    draw_round_fill(x, y, w, h, h / 2u, THEME_GRID, 255u);
     if (pct == 0u) {
         return;
     }
@@ -620,7 +620,7 @@ static void draw_segments(u32 x, u32 y, u32 w, u32 h, u32 pct, struct rgb fill)
     if (filled > w) {
         filled = w;
     }
-    draw_round_fill_hard(x, y, filled, h, h / 2u, fill, 255u);
+    draw_round_fill(x, y, filled, h, h / 2u, fill, 255u);
 }
 
 static void draw_spark(u32 x, u32 y, u32 w, u32 h, const u8 *hist, struct rgb col)
@@ -631,7 +631,7 @@ static void draw_spark(u32 x, u32 y, u32 w, u32 h, const u8 *hist, struct rgb co
     if (w < SYSMON_HIST || h < 8u || hist == NULL) {
         return;
     }
-    draw_round_fill_hard(x, y, w, h, 5u, THEME_BG2, 255u);
+    draw_round_fill(x, y, w, h, 5u, THEME_BG2, 255u);
     cw = w / SYSMON_HIST;
     if (cw < 1u) {
         cw = 1u;
@@ -661,7 +661,7 @@ static void draw_area(u32 x, u32 y, u32 w, u32 h, const u8 *hist, struct rgb col
     if (w < 48u || h < 48u || hist == NULL) {
         return;
     }
-    draw_round_fill_hard(x, y, w, h, 12u, THEME_BG2, 255u);
+    draw_round_fill(x, y, w, h, 12u, THEME_BG2, 255u);
     fb_blend_rect(x + 1u, y + 1u, w > 2u ? w - 2u : w, 1u,
                   col.r, col.g, col.b, 170u);
     for (i = 1u; i < 4u; i++) {
@@ -702,7 +702,7 @@ static void draw_area(u32 x, u32 y, u32 w, u32 h, const u8 *hist, struct rgb col
 
         if (px + 2u < x + w) {
             fb_fill_rect(px, y + 8u, 2u, base - y - 8u, col.r, col.g, col.b);
-            draw_round_fill_hard(px > 2u ? px - 2u : 0u, py > 2u ? py - 2u : 0u,
+            draw_round_fill(px > 2u ? px - 2u : 0u, py > 2u ? py - 2u : 0u,
                                  6u, 6u, 3u, col, 255u);
         }
     }
@@ -715,10 +715,10 @@ static void draw_pill(u32 x, u32 y, u32 w, u32 h, const char *text, struct rgb d
     if (w < 20u || h < 16u) {
         return;
     }
-    draw_round_fill_hard(x, y, w, h, h / 2u, THEME_BG2, 255u);
+    draw_round_fill(x, y, w, h, h / 2u, THEME_BG2, 255u);
     fb_blend_rect(x + 1u, y + 1u, w > 2u ? w - 2u : w, 1u,
                   dot.r, dot.g, dot.b, 130u);
-    draw_round_fill_hard(x + 8u, y + (h / 2u) - 3u, 6u, 6u, 3u, dot, 255u);
+    draw_round_fill(x + 8u, y + (h / 2u) - 3u, 6u, 6u, 3u, dot, 255u);
     ty = y + (h > FONT_HEIGHT ? (h - FONT_HEIGHT) / 2u : 0u);
     draw_text_clip(x + 22u, ty, x + w - 8u, text, THEME_FG, 1);
 }
@@ -729,7 +729,7 @@ static void draw_kv(u32 x, u32 y, u32 w, u32 h, const char *k, const char *v,
     if (w < 24u || h < FONT_LINE) {
         return;
     }
-    draw_round_fill_hard(x, y, w, h, 10u, THEME_BG2, 255u);
+    draw_round_fill(x, y, w, h, 10u, THEME_BG2, 255u);
     fb_fill_rect(x + 10u, y + 8u, 3u, h > 16u ? h - 16u : h, col.r, col.g, col.b);
     if (w > 28u) {
         draw_fit(x + 20u, y + 4u, w - 28u, 24u, k, THEME_FG_DIM, false);
@@ -769,8 +769,8 @@ static void draw_task_rows(u32 x, u32 y, u32 w, u32 max_rows, struct rgb col)
             name = "?";
         }
         ny = y + shown * row_h;
-        draw_round_fill_hard(x, ny, w, FONT_LINE - 2u, 8u, THEME_BG2, 255u);
-        draw_round_fill_hard(x + 10u, ny + 9u, 6u, 6u, 3u, col, 255u);
+        draw_round_fill(x, ny, w, FONT_LINE - 2u, 8u, THEME_BG2, 255u);
+        draw_round_fill(x + 10u, ny + 9u, 6u, 6u, 3u, col, 255u);
         draw_text_clip(x + 24u, ny + 2u, x + w / 2u, name, THEME_FG, 1);
         draw_text_clip(x + w / 2u, ny + 2u, x + w - 10u,
                        task_state_txt(task_table_os[i].state), THEME_FG_DIM, 1);
@@ -962,7 +962,7 @@ static void draw_monitor(struct window *win)
             spark_w = 0u;
             spark_x = rx + lw;
         }
-        draw_round_fill_hard(rx, ry, lw, rh, 12u,
+        draw_round_fill(rx, ry, lw, rh, 12u,
                              sel == i ? THEME_BG2 : (on ? THEME_TITLE : THEME_FIELD),
                              255u);
         if (sel == i) {
@@ -974,7 +974,7 @@ static void draw_monitor(struct window *win)
             fb_blend_rect(rx + 10u, ry + 1u, lw > 20u ? lw - 20u : lw, 1u,
                           col.r, col.g, col.b, 90u);
         }
-        draw_round_fill_hard(rx + 14u, ry + rh / 2u - 4u, 8u, 8u, 4u, col, 255u);
+        draw_round_fill(rx + 14u, ry + rh / 2u - 4u, 8u, 8u, 4u, col, 255u);
         tx = rx + 30u;
         ty = ry + (rh > 56u ? 10u : 4u);
         if (rh < 62u || !spark_w) {
@@ -1013,10 +1013,10 @@ static void draw_monitor(struct window *win)
         u32 span_w;
         u32 chip_x;
 
-        draw_round_fill_hard(dx, dy, dw, dh, 16u, THEME_BG0, 255u);
+        draw_round_fill(dx, dy, dw, dh, 16u, THEME_BG0, 255u);
         fb_blend_rect(dx + 14u, dy + 1u, dw > 28u ? dw - 28u : dw, 2u,
                       col.r, col.g, col.b, 190u);
-        draw_round_fill_hard(px, py, 28u, 28u, 9u, col, 255u);
+        draw_round_fill(px, py, 28u, 28u, 9u, col, 255u);
         draw_icon(px + 5u, py + 5u, 18u, UI_ICON_ACTIVITY, THEME_BG0);
 
         live_w = draw_text_width(i18n(MSG_ACT_LIVE), 1) + 42u;

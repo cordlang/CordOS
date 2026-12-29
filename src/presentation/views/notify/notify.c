@@ -80,6 +80,7 @@ void notify_draw(void)
     h = FONT_LINE + 16u;
     x = sw > w ? (sw - w) / 2u : 8u;
     y = 64u;
-    draw_round_fill_hard(x, y, w, h, h / 2u, THEME_GLASS, 240u);
+    draw_surface(x, y, w, h, 14u, true);
+    draw_round_fill(x + 9u, y + h / 2u - 2u, 5u, 5u, 2u, THEME_ACCENT, 255u);
     draw_text_clip(x + 20u, y + 8u, x + w - 12u, toast_os, THEME_FG, 1);
 }

@@ -464,11 +464,9 @@ static void ob_draw_glass_pill(u32 x, u32 y, u32 w, u32 h, u8 focus)
 {
     u8 glass_a = mix_u8(182u, 236u, focus);
 
-    draw_glass(x, y, w, h, h / 2u, OB_GLASS, glass_a);
-    if (w > 24u) {
-        draw_round_fill(x + 12u, y + 1u, w - 24u, 1u, 0, OB_WHITE,
-                        (u8)(12u + (u32)focus / 12u));
-    }
+    draw_round_fill(x, y, w, h, 15u, THEME_ACCENT, focus);
+    if (w > 4u && h > 4u)
+        draw_round_fill(x+2u, y+2u, w-4u, h-4u, 13u, OB_GLASS, glass_a);
 }
 
 static void ob_draw_glass_field(u32 x, u32 y, u32 w, u32 h, const char *text,

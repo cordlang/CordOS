@@ -109,17 +109,16 @@ static void paint_glass(u32 x, u32 y, u32 w, u32 h, u8 focus, u8 press)
     u32 py = (y + sink >= lift + inset) ? (y + sink - lift - inset) : 0u;
     u32 pw = (w > inset * 2u) ? (w - inset * 2u) : w;
     u32 ph = (h > inset * 2u) ? (h - inset * 2u) : h;
-    u32 rad = ph / 2u;
+    u32 rad = ph / 2u < THEME_RAD_BTN ? ph / 2u : THEME_RAD_BTN;
 
     if (pw == 0u || ph == 0u) {
         return;
     }
     fb_compose_begin();
-    draw_glass(px, py, pw, ph, rad, focus > 128 ? THEME_HOVER : W_GLASS, glass_a);
-    if (pw > 24u) {
-        draw_round_fill(px + 12u, py + 1u, pw - 24u, 1u, 0, W_WHITE,
-                        (u8)(12u + (u32)focus / 12u));
-    }
+    draw_round_fill(px, py, pw, ph, rad, W_GLASS, glass_a);
+    draw_round_fill(px, py, pw, ph, rad, THEME_ACCENT, mix_u8(0u, 42u, focus));
+    if (press)
+        draw_round_fill(px, py, pw, ph, rad, THEME_SHADOW, mix_u8(0u, 32u, press));
 }
 
 static void paint_label(u32 x, u32 y, u32 w, u32 h, const char *label, u8 press)
@@ -333,6 +332,10 @@ bool ui_field(u32 id, u32 x, u32 y, u32 w, u32 h, const char *text,
 
     painted = run_visual(it, x, y, w, h, hot, focused, down);
     if (painted) {
+        if (focused && w > 6u && h > 6u) {
+            draw_round_fill(x, y, w, h, THEME_RAD_FIELD, THEME_ACCENT, 220u);
+            draw_round_fill(x+2u, y+2u, w-4u, h-4u, THEME_RAD_FIELD-2u, W_GLASS, 255u);
+        }
         if (has && password) {
             u32 n = 0;
             u32 i;

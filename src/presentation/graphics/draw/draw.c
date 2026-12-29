@@ -1088,35 +1088,18 @@ static void draw_mark_x(u32 cx, u32 cy, struct rgb col)
     }
 }
 
-static void draw_edge_lines(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb col)
-{
-    if (w > rad * 2u) {
-        fb_fill_rect(x + rad, y, w - rad * 2u, 1u, col.r, col.g, col.b);
-        if (h > 1u) {
-            fb_fill_rect(x + rad, y + h - 1u, w - rad * 2u, 1u, col.r, col.g,
-                         col.b);
-        }
-    }
-    if (h > rad * 2u) {
-        fb_fill_rect(x, y + rad, 1u, h - rad * 2u, col.r, col.g, col.b);
-        if (w > 1u) {
-            fb_fill_rect(x + w - 1u, y + rad, 1u, h - rad * 2u, col.r, col.g,
-                         col.b);
-        }
-    }
-}
-
+/* Continuous anti-aliased rim, including corners. Keep the shadow
+ * inside the same damage bounds as the original window surface. */
 void draw_surface(u32 x, u32 y, u32 w, u32 h, u32 rad, bool focused)
 {
-    struct rgb ring = focused ? THEME_BORDER : THEME_GRID;
-
-    if (w < 8u || h < 8u) {
-        return;
+    if (w < 8u || h < 8u) return;
+    if (focused && x >= 3u) {
+        draw_round_fill(x - 3u, y + 4u, w + 6u, h, rad + 3u, THEME_SHADOW, 18u);
+        draw_round_fill(x - 1u, y + 2u, w + 2u, h, rad + 1u, THEME_SHADOW, 24u);
     }
-    if (focused && x >= 3u)
-        draw_round_fill(x - 3u, y + 4u, w + 6u, h, rad + 3u, THEME_SHADOW, 35u);
-    draw_round_fill_hard(x, y, w, h, rad, THEME_GLASS, 255u);
-    draw_edge_lines(x, y, w, h, rad, ring);
+    draw_round_fill(x, y, w, h, rad, focused ? THEME_BORDER : THEME_GRID, 165u);
+    draw_round_fill(x + 1u, y + 1u, w - 2u, h - 2u, rad ? rad - 1u : 0u,
+                    THEME_GLASS, 255u);
 }
 
 void draw_window_close_rect(u32 x, u32 y, u32 w, u32 *cx, u32 *cy, u32 *cs)
@@ -1159,30 +1142,28 @@ void draw_window_frame(u32 x, u32 y, u32 w, u32 h, const char *title,
     }
 
     draw_surface(x, y, w, h, rad, focused);
-    draw_round_fill_hard(x, y, w, bar, rad, head, 255u);
-    if (bar > 2u) {
-        fb_fill_rect(x, y + bar / 2u, w, bar - bar / 2u, head.r, head.g, head.b);
-    }
-    fb_fill_rect(x, y + bar, w, 1u,
-                 (focused ? THEME_BORDER : THEME_GRID).r,
-                 (focused ? THEME_BORDER : THEME_GRID).g,
-                 (focused ? THEME_BORDER : THEME_GRID).b);
+    /* Keep the header inside the window rim and align its divider with content. */
+    draw_round_fill(x + 1u, y + 1u, w - 2u, bar - 1u, rad - 1u, head, 255u);
+    fb_fill_rect(x + 1u, y + bar / 2u, w - 2u, bar - bar / 2u, head.r, head.g, head.b);
+    draw_round_fill(x + 16u, y + bar, w - 32u, 1u, 0u, THEME_BORDER, 110u);
 
     draw_icon(x + 14u, y + (bar > icon_sz ? (bar - icon_sz) / 2u : 4u), icon_sz,
               icon, focused ? THEME_FG : THEME_FG_DIM);
 
     draw_window_close_rect(x, y, w, &cx, &cy, &cs);
     u32 mid = cy + cs / 2u;
-    draw_round_fill(cx - 64, mid, 16, 2, 1, THEME_FG_DIM, 255);
-    draw_round_fill(cx - 28, mid-7, 15, 15, 3, THEME_FG_DIM, 255);
-    draw_round_fill(cx - 26, mid-5, 11, 11, 1, head, 255);
+    if (cx >= x + 76u && mid >= 7u) {
+        draw_round_fill(cx - 62u, mid, 13u, 2u, 1u, THEME_FG_DIM, 230u);
+        draw_round_fill(cx - 27u, mid - 6u, 13u, 13u, 4u, THEME_FG_DIM, 230u);
+        draw_round_fill(cx - 25u, mid - 4u, 9u, 9u, 2u, head, 255u);
+    }
     vis = 24u;
     if (vis > cs) {
         vis = cs;
     }
     bx = cx + (cs - vis) / 2u;
     by = cy + (cs - vis) / 2u;
-    draw_round_fill_hard(bx, by, vis, vis, vis / 2u,
+    draw_round_fill(bx, by, vis, vis, 8u,
                          close_hot ? THEME_DANGER
                                    : (focused ? THEME_HOVER : THEME_GRID),
                          255u);
@@ -1192,7 +1173,7 @@ void draw_window_frame(u32 x, u32 y, u32 w, u32 h, const char *title,
     ty = y + (bar > FONT_HEIGHT ? (bar - FONT_HEIGHT) / 2u : 0u);
     tw = draw_text_width(label, 1);
     title_x = x + (tw + 56u < w ? 52u : 42u);
-    title_max = cx > 80u ? cx - 80u : x + w;
+    title_max = cx >= x + 76u ? cx - 76u : cx;
     if (title_x < x + 42u) {
         title_x = x + 42u;
     }
@@ -1544,11 +1525,12 @@ void draw_field(u32 x, u32 y, u32 w, u32 h, const char *text, bool password,
     u32 ty;
     u32 rad = h / 2u > THEME_RAD_FIELD ? THEME_RAD_FIELD : h / 2u;
 
-    draw_round_fill(x, y, w, h, rad, THEME_FIELD, 230u);
-    if (focused) {
-        draw_round_fill(x, y, w, 3, 2, THEME_ACCENT, 255u);
-        draw_round_fill(x, y + h - 3u, w, 3, 2, THEME_ACCENT, 255u);
-    }
+    if (w < 6u || h < 6u) return;
+    u32 inset = focused ? 2u : 1u;
+    draw_round_fill(x, y, w, h, rad, focused ? THEME_ACCENT : THEME_BORDER,
+                    focused ? 220u : 120u);
+    draw_round_fill(x + inset, y + inset, w - inset * 2u, h - inset * 2u,
+                    rad - inset, THEME_FIELD, 255u);
 
     if (password && text != NULL) {
         for (i = 0; i < sizeof(masked) - 1u && text[i] != '\0'; ++i) {

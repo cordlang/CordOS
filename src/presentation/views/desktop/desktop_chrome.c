@@ -271,9 +271,9 @@ void draw_dock(void)
     u32 dh;
 
     dock_geom(&dx, &dy, &dw, &dh);
-    draw_round_fill_hard(dx, dy, dw, dh, THEME_RAD_DOCK > dh / 2u ? dh / 2u
+    draw_round_fill(dx, dy, dw, dh, THEME_RAD_DOCK > dh / 2u ? dh / 2u
                                                                    : THEME_RAD_DOCK,
-                         THEME_GLASS, 240u);
+                         THEME_GLASS, 230u);
 }
 
 void draw_dock_icons(void)
@@ -329,7 +329,7 @@ void draw_dock_icons(void)
         }
         if (run) {
             u32 dot = sx + (DOCK_SLOT > 6u ? (DOCK_SLOT - 6u) / 2u : 0);
-            draw_round_fill(dot, dy + dh - 11u, 6u, 6u, 3u, THEME_ACCENT, 255u);
+            draw_round_fill(dot - 3u, dy + dh - 10u, 12u, 3u, 1u, THEME_ACCENT, 255u);
         }
     }
 }

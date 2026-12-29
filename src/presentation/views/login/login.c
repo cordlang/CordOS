@@ -371,9 +371,9 @@ static void paint_login_screen(const struct login_draw *d)
     /* The wallpaper can have both black and white regions. */
     u32 panel = g.pass_w + 80u;
     if (panel > w) panel = w;
-    draw_round_fill((w - panel) / 2u, g.logo_y - 8u, panel,
-                    g.pass_y + g.pass_h + 24u - g.logo_y, 28u,
-                    THEME_GLASS, 248u);
+    u32 top = g.logo_y > 16u ? g.logo_y - 16u : 0u;
+    draw_surface((w - panel) / 2u, top, panel,
+                 g.pass_y + g.pass_h + 20u - top, 24u, true);
     date_w = draw_text_width(date, 1);
     clock_w = draw_text_width(clock, 2);
     {
@@ -395,11 +395,11 @@ static void paint_login_screen(const struct login_draw *d)
         tint = LOGIN_GLASS;
         glass_a = mix_u8(182u, 236u, focus);
 
-        draw_glass(pass_x, g.pass_y, g.pass_w, g.pass_h, g.pass_h / 2u, tint, glass_a);
-        if (g.pass_w > 24u) {
-            draw_round_fill(pass_x + 12u, g.pass_y + 1u, g.pass_w - 24u, 1u, 0,
-                            LOGIN_WHITE, (u8)(12u + (u32)focus / 12u));
-        }
+        draw_round_fill(pass_x, g.pass_y, g.pass_w, g.pass_h, 15u,
+                        THEME_ACCENT, focus);
+        if (g.pass_w > 4u && g.pass_h > 4u)
+            draw_round_fill(pass_x+2u, g.pass_y+2u, g.pass_w-4u, g.pass_h-4u,
+                            13u, tint, glass_a);
 
         has_pass = d->pass != NULL && d->pass[0] != '\0';
         if (has_pass) {

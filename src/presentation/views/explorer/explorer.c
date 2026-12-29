@@ -79,13 +79,13 @@ void explorer_draw(struct window *w)
     u32 side = sidebar(w), left = w->x + side + 12, width = w->w - side - 24;
     u32 y = w->y + TITLE_H + 8u;
     u32 ids[MAX_FILES], n = matches(w, ids);
-    draw_round_fill(w->x + 1, w->y + TITLE_H + 1, side, w->h - TITLE_H - 3, 10,
+    draw_round_fill(w->x + 6, w->y + TITLE_H + 5, side - 6, w->h - TITLE_H - 12, 14,
                     THEME_BG1, 255);
     for (u32 i = 0; i < 3; ++i) {
         u32 py = y + i * FILE_ROW;
         if (w->category == i)
-            draw_round_fill(w->x + 7, py, side - 12, FILE_ROW, 8, THEME_HOVER, 255);
-        draw_fit(w->x + 16, py, side - 22, FILE_ROW, i18n(categories[i]), THEME_FG, false);
+            draw_round_fill(w->x + 10, py + 1, side - 14, FILE_ROW - 2, 10, THEME_ACCENT, 38);
+        draw_fit(w->x + 20, py, side - 26, FILE_ROW, i18n(categories[i]), w->category == i ? THEME_FG : THEME_FG_DIM, false);
     }
     draw_fit(left, y, width/2, FILE_ROW, i18n(categories[w->category]), THEME_FG, false);
     draw_round_fill(left + width/2, y, width/2, FILE_ROW, 12, THEME_FIELD, 255);
@@ -104,7 +104,7 @@ void explorer_draw(struct window *w)
         size[k] = ' ';
         do { size[--k] = '0' + bytes % 10; bytes /= 10; } while (bytes);
         if (w->file_sel == i || s_hover == HIT_FILE+i)
-            draw_round_fill(left, y, width, FILE_ROW-1, 8, THEME_HOVER, 255);
+            draw_round_fill(left, y, width, FILE_ROW-2, 10, THEME_ACCENT, w->file_sel == i ? 46 : 21);
         draw_icon(left+8, y+6, 24, UI_ICON_FILES, THEME_ACCENT);
         draw_fit(left+42, y, width-170, FILE_ROW, s_files.names[i], THEME_FG, false);
         draw_fit(left+width-122, y, 120, FILE_ROW, size+k, THEME_FG_DIM, false);
