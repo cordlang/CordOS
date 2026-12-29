@@ -614,6 +614,8 @@ TEST_FLAGS := -std=c11 -O1 -g -fno-builtin -Wall -Wextra -Werror -no-pie \
 	-ffunction-sections -fdata-sections -Wl,--gc-sections $(INC)
 
 test: check-host out/i18n_gen.h src/include/ui/brand.h
+	gcc $(TEST_FLAGS) test/rounded.c -o out/test_rounded
+	out/test_rounded
 	gcc $(TEST_FLAGS) test/console.c src/kernel/process/console/console.c -o out/test_console
 	out/test_console
 	gcc $(TEST_FLAGS) test/memory.c src/kernel/memory/heap/heap.c \

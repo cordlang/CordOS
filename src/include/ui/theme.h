@@ -28,10 +28,10 @@ extern bool ui_light;
 #define THEME_GRID (ui_light ? (struct rgb){0xe2, 0xe6, 0xee} : (struct rgb){0x34, 0x3c, 0x48})
 #define THEME_GLASS (ui_light ? (struct rgb){0xff, 0xff, 0xff} : (struct rgb){0x1b, 0x20, 0x29})
 
-#define THEME_RAD_WIN   12u
+#define THEME_RAD_WIN   15u
 #define THEME_RAD_CARD  18u
-#define THEME_RAD_BTN   12u
-#define THEME_RAD_FIELD 10u
+#define THEME_RAD_BTN   8u
+#define THEME_RAD_FIELD 8u
 #define THEME_RAD_DOCK  16u
 #define THEME_RAD_TILE  14u
 #define THEME_GLASS_A   218u

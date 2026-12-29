@@ -415,7 +415,7 @@ static void ob_draw_dots(const struct ob_geom *g, enum ob_step step)
 {
     u32 i;
     u32 n = 7u;
-    u32 gap = 14u;
+    u32 gap = 18u;
     u32 total = (n - 1u) * gap;
     u32 x0 = (g->cx > total / 2u) ? (g->cx - total / 2u) : 8u;
     u32 cur = (u32)step;
@@ -423,9 +423,9 @@ static void ob_draw_dots(const struct ob_geom *g, enum ob_step step)
 
     for (i = 0; i < n; ++i) {
         u8 a = (i <= cur) ? enter_a(210u) : enter_a(48u);
-        u32 d = (i == cur) ? 7u : 5u;
+        u32 d = (i == cur) ? 16u : 5u;
 
-        draw_round_fill(x0 + i * gap - d / 2u, g->dot_y, d, d, d / 2u, c, a);
+        draw_round_fill(x0 + i * gap - d / 2u, g->dot_y, d, 5u, 2u, i == cur ? THEME_ACCENT : c, a);
     }
 }
 
@@ -782,7 +782,7 @@ static bool ob_run_widgets(enum ob_step *step, u32 *lang_focus, bool *field_on,
         }
     }
     if (b.next &&
-        ui_button(WID_NEXT, b.next_x, g.btn_y, b.bw, g.btn_h, b.next_lab, false,
+        ui_button(WID_NEXT, b.next_x, g.btn_y, b.bw, g.btn_h, b.next_lab, true,
                   true)) {
         if (*step == OB_LANG) {
             i18n_set_lang((enum lang_id)*lang_focus);

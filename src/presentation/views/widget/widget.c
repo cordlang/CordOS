@@ -155,7 +155,7 @@ static bool run_visual(struct ui_item *it, u32 x, u32 y, u32 w, u32 h,
     u8 prev_press;
     u8 next_press;
 
-    it->target = selected ? 255u : (hot ? 255u : UI_IDLE);
+    it->target = selected ? (hot ? 255u : 220u) : (hot ? 175u : UI_IDLE);
     prev = it->hover;
     next = approach_timed(prev, it->target, UI_HOVER_MS);
     it->hover = next;
@@ -299,7 +299,16 @@ bool ui_button(u32 id, u32 x, u32 y, u32 w, u32 h, const char *label,
         it->target = UI_IDLE / 2u;
     }
     if (painted) {
-        paint_label(x, y, w, h, label, it->press);
+        if (selected && enabled && w > 16u) {
+            draw_round_fill(x, y, w, h, THEME_RAD_BTN, THEME_ACCENT, 255u);
+            if (hot)
+                draw_round_fill(x, y, w, h, THEME_RAD_BTN, THEME_BG0, down ? 54u : 22u);
+            draw_fit(x + 8u, y + (down ? 1u : 0u), w - 16u, h, label, THEME_BG0, true);
+        } else if (!enabled && w > 16u) {
+            draw_fit(x + 8u, y, w - 16u, h, label, W_MUTED, true);
+        } else {
+            paint_label(x, y, w, h, label, it->press);
+        }
     }
     return widget_click(hot, enabled);
 }

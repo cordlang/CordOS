@@ -165,45 +165,24 @@ static void blend_band(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
 static void round_fill_ex(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
                           u8 alpha, bool hard)
 {
-    i32 inner_x;
-    i32 inner_y;
-    i32 inner_w;
-    i32 inner_h;
-    u32 fw = fb_width();
-    u32 fh = fb_height();
-
-    if (w == 0 || h == 0 || alpha == 0) {
-        return;
-    }
+    if (!w || !h || !alpha || x >= fb_width() || y >= fb_height()) return;
     rad = clamp_rad(w, h, rad);
-
-    if (rad == 0) {
-        fb_blend_rect(x, y, w, h, color.r, color.g, color.b, alpha);
-        return;
+    /* All pixels outside the four corner squares have full coverage.
+     * Disjoint spans keep translucent pixels from being blended twice. */
+    u32 middle = h - 2u * rad;
+    u32 straight = w - 2u * rad;
+    if (middle)
+        fb_blend_rect(x, y + rad, w, middle, color.r, color.g, color.b, alpha);
+    if (!rad) return;
+    for (u32 side = 0; side < 2u; ++side) {
+        u32 top = side ? y + h - rad : y;
+        if (straight)
+            fb_blend_rect(x + rad, top, straight, rad, color.r, color.g, color.b, alpha);
+        blend_band(x, y, w, h, rad, color, alpha,
+                   x, top, x + rad, top + rad, hard);
+        blend_band(x, y, w, h, rad, color, alpha,
+                   x + w - rad, top, x + w, top + rad, hard);
     }
-
-    inner_x = (i32)x + (i32)rad + 1;
-    inner_y = (i32)y + (i32)rad + 1;
-    inner_w = (i32)w - (i32)rad * 2 - 2;
-    inner_h = (i32)h - (i32)rad * 2 - 2;
-    if (inner_w > 0 && inner_h > 0) {
-        fb_blend_rect((u32)inner_x, (u32)inner_y, (u32)inner_w, (u32)inner_h,
-                      color.r, color.g, color.b, alpha);
-        blend_band(x, y, w, h, rad, color, alpha,
-                   (i32)x, (i32)y, (i32)(x + w), inner_y, hard);
-        blend_band(x, y, w, h, rad, color, alpha,
-                   (i32)x, inner_y + inner_h, (i32)(x + w), (i32)(y + h), hard);
-        blend_band(x, y, w, h, rad, color, alpha,
-                   (i32)x, inner_y, inner_x, inner_y + inner_h, hard);
-        blend_band(x, y, w, h, rad, color, alpha,
-                   inner_x + inner_w, inner_y, (i32)(x + w), inner_y + inner_h,
-                   hard);
-    } else {
-        blend_band(x, y, w, h, rad, color, alpha,
-                   (i32)x, (i32)y, (i32)(x + w), (i32)(y + h), hard);
-    }
-    (void)fw;
-    (void)fh;
 }
 
 void draw_round_fill(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
