@@ -799,6 +799,12 @@ void handle_key(u32 key)
         spot_append(key);
         return;
     }
+    if (key == KEY_FILES || key == KEY_MONITOR || key == KEY_THEME) {
+        s_menu = s_ctx = false;
+        if (key == KEY_THEME) wallpaper_apply(ui_light ? DESK_WP_DEFAULT : DESK_WP_ABSTRACT);
+        else (void)win_open(key == KEY_FILES ? WIN_FILES : WIN_ACTIVITY);
+        return;
+    }
     if (key == KEY_F1) {
         shell_run();
         return;

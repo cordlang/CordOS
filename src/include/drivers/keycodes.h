@@ -9,6 +9,10 @@
 #define KEY_LEFT  0x110003u
 #define KEY_RIGHT 0x110004u
 #define KEY_F1    0x110010u
+#define KEY_FILES   0x110011u
+#define KEY_MONITOR 0x110012u
+#define KEY_THEME   0x110013u
+#define KEY_BENCH   0x110014u
 #define KEY_HOME  0x110020u
 #define KEY_END   0x110021u
 #define KEY_SPOTLIGHT 0x110030u

@@ -1,4 +1,5 @@
 #include "desktop_priv.h"
+#include "serial.h"
 
 struct window s_win[MAX_WIN];
 u32 s_z[MAX_WIN];
@@ -86,6 +87,7 @@ void desktop_run(void)
             fb_copy_front(from);
         }
     }
+    u32 frames_left = 0;
     files_reload();
     clock_refresh();
     mouse_set_bounds(fb_width(), fb_height());
@@ -108,6 +110,7 @@ void desktop_run(void)
     desktop_cursor_update(true);
     ui_comp_mark_full();
     ui_comp_present();
+    serial_write("desktop: ready\n");
     dirty = false;
     last_x = mouse_x();
     last_y = mouse_y();
@@ -159,6 +162,10 @@ void desktop_run(void)
             dirty = true;
         }
 
+        if ((s_lock || s_spot || ui_xfade_busy()) && frames_left) {
+            frames_left = 0;
+            serial_write("bench: cancelled\n");
+        }
         if (s_lock) {
             if (keyboard_has_char()) {
                 handle_key(keyboard_get_codepoint());
@@ -175,7 +182,13 @@ void desktop_run(void)
         }
 
         if (keyboard_has_char()) {
-            handle_key(keyboard_get_codepoint());
+            u32 key = keyboard_get_codepoint();
+            if (key == KEY_BENCH && !frames_left && !ui_xfade_busy() && !s_spot) {
+                frames_left = 60;
+                serial_write(ui_light ? "bench: light begin\n" : "bench: dark begin\n");
+            } else if (key != KEY_BENCH) {
+                handle_key(key);
+            }
             dirty = true;
         } else if (mouse_has_event()) {
             struct mouse_event ev = mouse_get_event();
@@ -262,9 +275,12 @@ void desktop_run(void)
             dirty = true;
         }
 
+        if (frames_left) dirty = true;
         if (dirty) {
             if (!ui_xfade_busy()) {
                 desktop_redraw();
+                if (frames_left && !ui_xfade_busy() && --frames_left == 0)
+                    serial_write("bench: 60 presented\n");
                 ui_invalidate();
             }
             dirty = false;
@@ -297,7 +313,7 @@ void desktop_run(void)
         }
         last_x = mouse_x();
         last_y = mouse_y();
-        if (!dirty && !ui_busy() && !ui_xfade_busy() && !mouse_has_event()) {
+        if (!frames_left && !dirty && !ui_busy() && !ui_xfade_busy() && !mouse_has_event()) {
             sysmon_idle_begin();
             __asm__ volatile("hlt");
             sysmon_idle_end();

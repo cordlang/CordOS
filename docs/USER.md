@@ -235,3 +235,17 @@ make clean
 - [DEV.md](DEV.md) — mapa de módulos y cómo extender el kernel
 - [ROADMAP.md](ROADMAP.md) — plan vivo (canónico; 0–11 cerradas)
 - [../README.md](../README.md) — visión general
+
+## Escritorio y rendimiento
+
+En la sesión desbloqueada, fuera del buscador, F6 abre Archivos, F7 abre Actividad y F8 alterna el par de tema y fondo. El cambio de fondo puede persistir si hay un disco escribible. F9 solicita 60 presentaciones completas de la escena actual. El escritorio en reposo sigue esperando eventos.
+
+Para reproducir la medida, inicia QEMU con un puerto serie dedicado, por ejemplo `-serial file:/tmp/cordos.log`. Entra al escritorio y abre Archivos con F6. Una vez terminada la animación, ejecuta en el anfitrión
+
+```sh
+python3 scripts/desktop_fps.py /tmp/cordos.log --samples 6 --timeout 240
+```
+
+Pulsa F9 tres veces, esperando cada resultado antes de repetir. Pulsa F8, espera a que termine la transición y repite las tres tandas. Mantén la misma resolución, carga, acelerador y ventana activa. No interactúes durante cada tanda. El bloqueo y las transiciones pueden cancelar la medición.
+
+El lector observa el inicio y fin por COM1 y divide 60 por los segundos transcurridos en el reloj monotónico del anfitrión. Se mide la capacidad de repintado del compositor con la copia al framebuffer incluida. El intervalo incluye el coste del emulador y el retardo de observación del registro. No mide la frecuencia del monitor ni la fluidez de una GPU física. En reposo el compositor evita repintados redundantes.

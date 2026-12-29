@@ -381,6 +381,11 @@ static void paint_login_screen(const struct login_draw *d)
         u32 cx = (w > clock_w) ? (w - clock_w) / 2u : 0;
         struct rgb chrome = LOGIN_WHITE;
 
+        /* Keep both clock lines readable on bright and dark wallpapers. */
+        u32 width = (date_w > clock_w ? date_w : clock_w) + 48u;
+        if (width <= w && g.date_y >= 8u)
+            draw_round_fill((w-width)/2u, g.date_y-8u, width,
+                            g.clock_y-g.date_y+FONT_TITLE_H+16u, 16u, THEME_GLASS, 235u);
         draw_login_label(dx, g.date_y, date, 1);
         draw_login_label(cx, g.clock_y, clock, 2);
 

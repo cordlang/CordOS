@@ -271,9 +271,8 @@ void draw_dock(void)
     u32 dh;
 
     dock_geom(&dx, &dy, &dw, &dh);
-    draw_round_fill(dx, dy, dw, dh, THEME_RAD_DOCK > dh / 2u ? dh / 2u
-                                                                   : THEME_RAD_DOCK,
-                         THEME_GLASS, 230u);
+    draw_surface(dx, dy, dw, dh, THEME_RAD_DOCK, true);
+    draw_round_fill(dock_slot_x(dx, 2u), dy + dh/4u, 1u, dh/2u, 0u, THEME_BORDER, 180u);
 }
 
 void draw_dock_icons(void)
@@ -367,9 +366,12 @@ void draw_menu(void)
         bool hot = (s_hover == HIT_MENU + i);
         if (hot) {
             draw_round_fill(mx + MENU_INSET, ry + 2u, mw - MENU_INSET * 2u,
-                            MENU_ROW - 4u, (MENU_ROW - 4u) / 2u, THEME_HOVER, 210u);
+                            MENU_ROW - 4u, THEME_RAD_BTN, THEME_HOVER, 210u);
         }
-        draw_icon(mx + 16, icon_y, 24, icons[i], THEME_FG);
+        if (i == MENU_COUNT - 2u)
+            draw_round_fill(mx+16u, ry, mw-32u, 1u, 0u, THEME_BORDER, 130u);
+        draw_icon(mx + 16, icon_y, 24, icons[i],
+                  i == MENU_COUNT-1u ? THEME_DANGER : (hot ? THEME_ACCENT : THEME_FG));
         draw_text(mx + 50, text_y, i18n(labels[i]),
                   hot ? THEME_ACCENT : THEME_FG, 1);
     }
@@ -436,6 +438,18 @@ void paint_desktop_base(void)
     draw_round_fill_hard(0, 0, fb_width(), STAT_H + 4u, 0, THEME_GLASS, 244);
     brand_wordmark(20, 6, (STAT_H - 8u) * BRAND_NAME_W / BRAND_NAME_H, STAT_H - 8u, 255);
     draw_desktop_icons();
+    if (fb_width() > 600u) {
+        u32 center = fb_width()/2u;
+        draw_fit(center - 85u, 2u, 170u, STAT_H, s_date, THEME_FG, true);
+        if (z_top() >= 0) {
+            u32 left = 42u + (STAT_H - 8u) * BRAND_NAME_W / BRAND_NAME_H;
+            if (left + 100u < center - 85u) {
+                draw_round_fill(left - 12u, 10u, 1u, STAT_H - 16u, 0u, THEME_BORDER, 180u);
+                draw_fit(left, 2u, center - 85u - left, STAT_H,
+                         win_title(s_win[z_top()].kind), THEME_FG_DIM, false);
+            }
+        }
+    }
     draw_status();
 }
 

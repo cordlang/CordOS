@@ -226,6 +226,11 @@ static void keyboard_irq(struct interrupt_frame *frame)
         }
     }
 
+    if (scancode >= 0x40 && scancode <= 0x43) {
+        static const u32 actions[] = {KEY_FILES, KEY_MONITOR, KEY_THEME, KEY_BENCH};
+        kbd_push(actions[scancode - 0x40]);
+        return;
+    }
     if (scancode == 0x3B) {
         kbd_push(KEY_F1);
         return;

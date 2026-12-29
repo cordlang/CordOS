@@ -162,8 +162,8 @@ static void blend_band(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
     }
 }
 
-static void round_fill_ex(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
-                          u8 alpha, bool hard)
+static void round_spans(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
+                          u8 alpha, bool hard, bool rim)
 {
     if (!w || !h || !alpha || x >= fb_width() || y >= fb_height()) return;
     rad = clamp_rad(w, h, rad);
@@ -171,8 +171,16 @@ static void round_fill_ex(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
      * Disjoint spans keep translucent pixels from being blended twice. */
     u32 middle = h - 2u * rad;
     u32 straight = w - 2u * rad;
-    if (middle)
+    /* Window shadows extend 3px horizontally and 4px down. Only skip
+     * the middle covered by the opaque inset, retaining a 5px margin. */
+    if (rim && middle > 10 && w > 10) {
+        fb_blend_rect(x, y + rad, w, 5, color.r, color.g, color.b, alpha);
+        fb_blend_rect(x, y + h - rad - 5, w, 5, color.r, color.g, color.b, alpha);
+        fb_blend_rect(x, y + rad + 5, 5, middle-10, color.r, color.g, color.b, alpha);
+        fb_blend_rect(x + w - 5, y + rad + 5, 5, middle-10, color.r, color.g, color.b, alpha);
+    } else if (middle) {
         fb_blend_rect(x, y + rad, w, middle, color.r, color.g, color.b, alpha);
+    }
     if (!rad) return;
     for (u32 side = 0; side < 2u; ++side) {
         u32 top = side ? y + h - rad : y;
@@ -183,6 +191,12 @@ static void round_fill_ex(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
         blend_band(x, y, w, h, rad, color, alpha,
                    x + w - rad, top, x + w, top + rad, hard);
     }
+}
+
+static void round_fill_ex(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
+                          u8 alpha, bool hard)
+{
+    round_spans(x, y, w, h, rad, color, alpha, hard, false);
 }
 
 void draw_round_fill(u32 x, u32 y, u32 w, u32 h, u32 rad, struct rgb color,
@@ -1073,10 +1087,10 @@ void draw_surface(u32 x, u32 y, u32 w, u32 h, u32 rad, bool focused)
 {
     if (w < 8u || h < 8u) return;
     if (focused && x >= 3u) {
-        draw_round_fill(x - 3u, y + 4u, w + 6u, h, rad + 3u, THEME_SHADOW, 18u);
-        draw_round_fill(x - 1u, y + 2u, w + 2u, h, rad + 1u, THEME_SHADOW, 24u);
+        round_spans(x - 3u, y + 4u, w + 6u, h, rad + 3u, THEME_SHADOW, 18u, false, true);
+        round_spans(x - 1u, y + 2u, w + 2u, h, rad + 1u, THEME_SHADOW, 24u, false, true);
     }
-    draw_round_fill(x, y, w, h, rad, focused ? THEME_BORDER : THEME_GRID, 165u);
+    round_spans(x, y, w, h, rad, focused ? THEME_BORDER : THEME_GRID, 165u, false, true);
     draw_round_fill(x + 1u, y + 1u, w - 2u, h - 2u, rad ? rad - 1u : 0u,
                     THEME_GLASS, 255u);
 }
